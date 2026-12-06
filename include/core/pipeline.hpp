@@ -40,65 +40,87 @@ class Pipeline : public Element {
 
         if (tokens.empty()) return set_err("Empty pipeline description");
 
-        auto& pm   = PluginManager::instance();
-        auto  pipe = std::make_shared<Pipeline>("solis_pipeline");
+        // --- STEP 1: Parse tokens into clean data specs ---
+        std::vector<ElementSpec>                specs;
+        std::vector<LinkSpec>                   links;
+        std::unordered_map<std::string, size_t> alias_to_idx;
 
-        std::vector<std::pair<std::shared_ptr<Element>, std::shared_ptr<Element>>> links;
-        std::shared_ptr<Element>                                                   prev_elem    = nullptr;
-        std::shared_ptr<Element>                                                   current_elem = nullptr;
-        bool                                                                       pending_link = false;
+        int  prev_idx     = -1;
+        int  curr_idx     = -1;
+        bool pending_link = false;
 
         for (const auto& token : tokens) {
+            // Case 1: Link operator '!'
             if (token == "!") {
-                if (!current_elem) return set_err("Syntax error near '!'");
-                prev_elem    = current_elem;
-                current_elem = nullptr;
+                if (curr_idx < 0) return set_err("Syntax error near '!'");
+                prev_idx     = curr_idx;
+                curr_idx     = -1;
                 pending_link = true;
                 continue;
             }
 
-            // Branch reference (e.g., "t.")
+            // Case 2: Branch reference 't.'
             if (!pending_link && token.size() > 1 && token.back() == '.') {
-                std::string ref_name = token.substr(0, token.size() - 1);
-                auto        ref_elem = pipe->get_element_by_name(ref_name);
-                if (!ref_elem) return set_err("Unknown element reference '" + ref_name + "'");
-                current_elem = ref_elem;
+                std::string ref = token.substr(0, token.size() - 1);
+                auto        it  = alias_to_idx.find(ref);
+                if (it == alias_to_idx.end()) return set_err("Unknown reference '" + ref + "'");
+                curr_idx = static_cast<int>(it->second);
                 continue;
             }
 
+            // Case 3: Property 'key=value'
             auto eq_pos = token.find('=');
-            if (eq_pos == std::string::npos) {
-                // Instantiate new element
-                std::string inst_name = token + "_" + std::to_string(pipe->_elements.size());
-                current_elem          = pm.create_element(token, inst_name);
-                if (!current_elem) return set_err("Unknown element '" + token + "'");
-
-                pipe->add_element(current_elem);
-
-                if (pending_link && prev_elem) {
-                    links.emplace_back(prev_elem, current_elem);
-                    pending_link = false;
-                }
-            } else {
-                // Apply key=value property to the current element
-                if (!current_elem) return set_err("Property '" + token + "' specified before element");
+            if (eq_pos != std::string::npos) {
+                if (curr_idx < 0) return set_err("Property '" + token + "' specified before element");
                 std::string key = token.substr(0, eq_pos);
                 std::string val = token.substr(eq_pos + 1);
+
                 if (key == "name") {
-                    pipe->register_named_element(val, current_elem);
+                    specs[curr_idx].alias = val;
+                    alias_to_idx[val]     = static_cast<size_t>(curr_idx);
                 }
-                current_elem->set_property(key, val);
+                specs[curr_idx].properties.emplace_back(std::move(key), std::move(val));
+                continue;
+            }
+
+            // Case 4: New element name (e.g., "timer-src")
+            curr_idx = static_cast<int>(specs.size());
+            specs.push_back(ElementSpec{token, "", {}});
+
+            if (pending_link && prev_idx >= 0) {
+                links.push_back(LinkSpec{static_cast<size_t>(prev_idx), static_cast<size_t>(curr_idx)});
+                pending_link = false;
             }
         }
 
         if (pending_link) return set_err("Syntax error: trailing '!'");
 
-        // Link all connected elements across the graph
-        for (auto& [src_elem, dst_elem] : links) {
+        // --- STEP 2: Instantiate elements, apply properties, and link pads ---
+        auto& pm   = PluginManager::instance();
+        auto  pipe = std::make_shared<Pipeline>("solis_pipeline");
+
+        for (size_t i = 0; i < specs.size(); ++i) {
+            const auto& spec      = specs[i];
+            std::string inst_name = spec.alias.empty() ? (spec.type + "_" + std::to_string(i)) : spec.alias;
+
+            auto elem = pm.create_element(spec.type, inst_name);
+            if (!elem) return set_err("Unknown element '" + spec.type + "'");
+
+            for (const auto& [k, v] : spec.properties) {
+                elem->set_property(k, v);
+            }
+
+            pipe->add_element(elem);
+        }
+
+        for (const auto& [src_idx, dst_idx] : links) {
+            auto src_elem = pipe->_elements[src_idx];
+            auto dst_elem = pipe->_elements[dst_idx];
             auto src_pad  = src_elem->request_src_pad();
             auto sink_pad = dst_elem->get_sink_pad();
+
             if (!src_pad || !sink_pad || !src_pad->link(sink_pad)) {
-                return set_err("Failed to link " + src_elem->name() + " -> " + dst_elem->name() + " (Type mismatch)");
+                return set_err("Failed to link " + src_elem->name() + " -> " + dst_elem->name());
             }
         }
 
@@ -108,12 +130,15 @@ class Pipeline : public Element {
     void add_element(const std::shared_ptr<Element>& elem) {
         if (!elem) return;
         _elements.push_back(elem);
-        _named_elements[elem->name()] = elem;
     }
 
     std::shared_ptr<Element> get_element_by_name(const std::string& name) const {
-        auto it = _named_elements.find(name);
-        return (it != _named_elements.end()) ? it->second : nullptr;
+        for (const auto& elem : _elements) {
+            if (elem->name() == name) {
+                return elem;
+            }
+        }
+        return nullptr;
     }
 
  protected:
@@ -133,12 +158,18 @@ class Pipeline : public Element {
     }
 
  private:
-    void register_named_element(const std::string& alias, const std::shared_ptr<Element>& elem) {
-        _named_elements[alias] = elem;
-    }
+    struct ElementSpec {
+        std::string                                      type;
+        std::string                                      alias;
+        std::vector<std::pair<std::string, std::string>> properties;
+    };
 
-    std::vector<std::shared_ptr<Element>>                     _elements;
-    std::unordered_map<std::string, std::shared_ptr<Element>> _named_elements;
+    struct LinkSpec {
+        size_t src_idx;
+        size_t dst_idx;
+    };
+
+    std::vector<std::shared_ptr<Element>> _elements;
 };
 
 }  // namespace solis

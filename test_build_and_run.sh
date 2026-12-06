@@ -26,4 +26,4 @@ echo -e "\n\n\t Run example (4times) \n\n"
 ./build/app_with_parse
 
 echo -e "\n\n\t Run solis-launch (forever) \n\n"
-./build/solis-launch timer-src interval_ms=500 message=SOLIS_TEE ! tee name=t ! queue ! console-sink t. ! queue ! identity ! console-sink
+./build/solis-launch timer-src interval_ms=500 message=SOLIS_TEE ! tee name=t ! queue ! console-sink name=cons1 t. ! queue ! identity ! console-sink
