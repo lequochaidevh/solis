@@ -1,6 +1,7 @@
-#include "include/core/plugin_manager.hpp"
+#include "include/core/pipeline.hpp"
 #include <iostream>
 #include <vector>
+#include <unordered_map>
 #include <sstream>
 #include <csignal>
 #include <atomic>
@@ -19,9 +20,14 @@ int main(int argc, char** argv) {
     auto& pm = solis::PluginManager::instance();
     pm.load_default_paths();
 
-    // 1. Parse token with '!'
-    std::vector<std::shared_ptr<solis::Element>> pipeline;
-    std::shared_ptr<solis::Element>              current_elem = nullptr;
+    // 1. Parse token with '!' and branch references (e.g., 'name=t' and 't.')
+    std::vector<std::shared_ptr<solis::Element>>                                             pipeline;
+    std::unordered_map<std::string, std::shared_ptr<solis::Element>>                         named_elems;
+    std::vector<std::pair<std::shared_ptr<solis::Element>, std::shared_ptr<solis::Element>>> links;
+
+    std::shared_ptr<solis::Element> prev_elem    = nullptr;
+    std::shared_ptr<solis::Element> current_elem = nullptr;
+    bool                            pending_link = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string token = argv[i];
@@ -30,8 +36,21 @@ int main(int argc, char** argv) {
                 std::cerr << "Syntax error near '!'\n";
                 return 1;
             }
-            pipeline.push_back(current_elem);
+            prev_elem    = current_elem;
             current_elem = nullptr;
+            pending_link = true;
+            continue;
+        }
+
+        // Branch reference (e.g., "t.")
+        if (!pending_link && token.size() > 1 && token.back() == '.') {
+            std::string ref_name = token.substr(0, token.size() - 1);
+            auto        it       = named_elems.find(ref_name);
+            if (it == named_elems.end()) {
+                std::cerr << "Error: Unknown element reference '" << ref_name << "'\n";
+                return 1;
+            }
+            current_elem = it->second;
             continue;
         }
 
@@ -44,22 +63,38 @@ int main(int argc, char** argv) {
                 std::cerr << "Error: Unknown element '" << token << "'\n";
                 return 1;
             }
+            pipeline.push_back(current_elem);
+
+            if (pending_link && prev_elem) {
+                links.emplace_back(prev_elem, current_elem);
+                pending_link = false;
+            }
         } else {
             // key=value for present element.
             if (!current_elem) {
                 std::cerr << "Property '" << token << "' specified before element\n";
                 return 1;
             }
-            current_elem->set_property(token.substr(0, eq_pos), token.substr(eq_pos + 1));
+            std::string key = token.substr(0, eq_pos);
+            std::string val = token.substr(eq_pos + 1);
+            if (key == "name") {
+                named_elems[val] = current_elem;
+            }
+            current_elem->set_property(key, val);
         }
     }
-    if (current_elem) pipeline.push_back(current_elem);
 
-    // 2. Link elements
-    for (size_t i = 0; i + 1 < pipeline.size(); ++i) {
-        if (!pipeline[i]->link_to(*pipeline[i + 1])) {
-            std::cerr << "Failed to link " << pipeline[i]->name() << " -> " << pipeline[i + 1]->name()
-                      << " (Type mismatch)\n";
+    if (pending_link) {
+        std::cerr << "Syntax error: trailing '!'\n";
+        return 1;
+    }
+
+    // 2. Link elements (supports both static pads and request pads like tee)
+    for (auto& [src_elem, dst_elem] : links) {
+        auto src_pad  = src_elem->request_src_pad();
+        auto sink_pad = dst_elem->get_sink_pad();
+        if (!src_pad || !sink_pad || !src_pad->link(sink_pad)) {
+            std::cerr << "Failed to link " << src_elem->name() << " -> " << dst_elem->name() << " (Type mismatch)\n";
             return 1;
         }
     }
@@ -67,7 +102,7 @@ int main(int argc, char** argv) {
     // 3. Run pipeline.
     std::cout << "Setting pipeline to PLAYING... (Press Ctrl+C to stop)\n";
     for (auto it = pipeline.rbegin(); it != pipeline.rend(); ++it) {
-        (*it)->set_state(solis::State::STATE_PLAYING);
+        (*it)->set_state(solis::State::SOLIS_PLAYING);
     }
 
     while (!g_quit) {
@@ -76,7 +111,7 @@ int main(int argc, char** argv) {
 
     std::cout << "\nStopping pipeline...\n";
     for (auto& elem : pipeline) {
-        elem->set_state(solis::State::STATE_NULL);
+        elem->set_state(solis::State::SOLIS_NULL);
     }
     return 0;
 }

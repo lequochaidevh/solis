@@ -6,7 +6,7 @@
 
 namespace solis {
 
-enum class State { STATE_NULL = 0, STATE_READY = 1, STATE_PAUSED = 2, STATE_PLAYING = 3 };
+enum class State { SOLIS_NULL = 0, SOLIS_READY = 1, SOLIS_PAUSED = 2, SOLIS_PLAYING = 3 };
 
 class Element {
  public:
@@ -52,9 +52,12 @@ class Element {
 
     const std::unordered_map<std::string, std::string>& properties() const { return _properties; }
 
+    virtual std::shared_ptr<SrcPad> request_src_pad(const std::string& name_prefix = "src") {
+        return get_src_pad(name_prefix);
+    }
+
  protected:
     virtual void on_property_changed(const std::string& key, const std::string& value) {}
-    std::unordered_map<std::string, std::string> _properties;
 
     void add_src_pad(std::shared_ptr<SrcPad> pad) { _src_pads[pad->name()] = std::move(pad); }
     void add_sink_pad(std::shared_ptr<SinkPad> pad) { _sink_pads[pad->name()] = std::move(pad); }
@@ -62,8 +65,10 @@ class Element {
     // Override plugin to open socket, create thread, buffer allocate...
     virtual bool on_state_change(State old_state, State new_state) { return true; }
 
+    std::unordered_map<std::string, std::string> _properties;
+
     std::string                                               _name;
-    State                                                     _state{State::STATE_NULL};
+    State                                                     _state{State::SOLIS_NULL};
     std::unordered_map<std::string, std::shared_ptr<SrcPad>>  _src_pads;
     std::unordered_map<std::string, std::shared_ptr<SinkPad>> _sink_pads;
 };

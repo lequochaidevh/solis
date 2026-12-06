@@ -19,11 +19,11 @@ class ImuSource : public Element {
         add_src_pad(std::make_shared<SrcPad>("src", TypeDescriptor("sensor/imu"), this));
     }
 
-    ~ImuSource() override { set_state(State::STATE_NULL); }
+    ~ImuSource() override { set_state(State::SOLIS_NULL); }
 
  protected:
     bool on_state_change(State old_s, State new_s) override {
-        if (new_s == State::STATE_PLAYING && !_running) {
+        if (new_s == State::SOLIS_PLAYING && !_running) {
             _running = true;
             _worker  = std::thread([this]() {
                 float val = 0.0f;
@@ -35,7 +35,7 @@ class ImuSource : public Element {
                     std::this_thread::sleep_for(std::chrono::milliseconds(200));
                 }
             });
-        } else if (new_s < State::STATE_PLAYING && _running) {
+        } else if (new_s < State::SOLIS_PLAYING && _running) {
             _running = false;
             if (_worker.joinable()) _worker.join();
         }
@@ -72,12 +72,12 @@ int main() {
         return -1;
     }
 
-    src.set_state(State::STATE_PLAYING);
-    sink.set_state(State::STATE_PLAYING);
+    src.set_state(State::SOLIS_PLAYING);
+    sink.set_state(State::SOLIS_PLAYING);
 
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
-    src.set_state(State::STATE_NULL);
-    sink.set_state(State::STATE_NULL);
+    src.set_state(State::SOLIS_NULL);
+    sink.set_state(State::SOLIS_NULL);
     return 0;
 }

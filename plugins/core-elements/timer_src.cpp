@@ -11,7 +11,7 @@ class TimerSrc : public solis::Element {
         set_property("message", "ping");
     }
 
-    ~TimerSrc() override { set_state(solis::State::STATE_NULL); }
+    ~TimerSrc() override { set_state(solis::State::SOLIS_NULL); }
 
  protected:
     void on_property_changed(const std::string& key, const std::string& value) override {
@@ -22,7 +22,7 @@ class TimerSrc : public solis::Element {
     }
 
     bool on_state_change(solis::State old_s, solis::State new_s) override {
-        if (new_s == solis::State::STATE_PLAYING && !_running) {
+        if (new_s == solis::State::SOLIS_PLAYING && !_running) {
             _running = true;
             _worker  = std::thread([this]() {
                 uint64_t seq = 0;
@@ -34,7 +34,7 @@ class TimerSrc : public solis::Element {
                     std::this_thread::sleep_for(std::chrono::milliseconds(_interval_ms));
                 }
             });
-        } else if (new_s < solis::State::STATE_PLAYING && _running) {
+        } else if (new_s < solis::State::SOLIS_PLAYING && _running) {
             _running = false;
             if (_worker.joinable()) _worker.join();
         }

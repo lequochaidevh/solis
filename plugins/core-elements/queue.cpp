@@ -22,11 +22,11 @@ class QueueElement : public solis::Element {
         add_sink_pad(sink);
     }
 
-    ~QueueElement() override { set_state(solis::State::STATE_NULL); }
+    ~QueueElement() override { set_state(solis::State::SOLIS_NULL); }
 
  protected:
     bool on_state_change(solis::State old_s, solis::State new_s) override {
-        if (new_s == solis::State::STATE_PLAYING && !_running) {
+        if (new_s == solis::State::SOLIS_PLAYING && !_running) {
             _running = true;
             _worker  = std::thread([this]() {
                 auto src = get_src_pad("src");
@@ -42,7 +42,7 @@ class QueueElement : public solis::Element {
                     if (pkt && src) src->push(pkt);
                 }
             });
-        } else if (new_s < solis::State::STATE_PLAYING && _running) {
+        } else if (new_s < solis::State::SOLIS_PLAYING && _running) {
             {
                 std::lock_guard<std::mutex> lock(_mtx);
                 _running = false;
