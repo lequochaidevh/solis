@@ -51,7 +51,6 @@ Deliver a core set of built-in plugins and a clean C++17 SDK for third-party ext
 solis/
 ├── CMakeLists.txt              # Root CMake build configuration (C++17)
 ├── include/
-│   └── solis/
 │       ├── core/               # Public headers (Packet, Element, Pad, Pipeline, Bus)
 │       └── plugin/             # Plugin SDK & registration macros
 ├── src/
@@ -100,7 +99,7 @@ cmake --build . -j\$(nproc)
 
 ### C++17 API Example
 ```cpp
-#include <solis/solis.hpp>
+#include <solis.hpp>
 
 int main(int argc, char* argv[]) {
     solis::init(argc, argv);

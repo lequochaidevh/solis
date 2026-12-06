@@ -1,0 +1,51 @@
+#include "plugin/plugin_abi.hpp"
+#include <atomic>
+#include <thread>
+#include <chrono>
+
+class TimerSrc : public solis::Element {
+ public:
+    explicit TimerSrc(std::string name) : Element(std::move(name)) {
+        add_src_pad(std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("text/plain"), this));
+        set_property("interval_ms", "500");
+        set_property("message", "ping");
+    }
+
+    ~TimerSrc() override { set_state(solis::State::STATE_NULL); }
+
+ protected:
+    void on_property_changed(const std::string& key, const std::string& value) override {
+        if (key == "interval_ms")
+            _interval_ms = std::stoi(value);
+        else if (key == "message")
+            _message = value;
+    }
+
+    bool on_state_change(solis::State old_s, solis::State new_s) override {
+        if (new_s == solis::State::STATE_PLAYING && !_running) {
+            _running = true;
+            _worker  = std::thread([this]() {
+                uint64_t seq = 0;
+                while (_running) {
+                    auto payload    = std::make_shared<std::string>(_message + " #" + std::to_string(seq++));
+                    auto pkt        = solis::Packet::make(payload, "text/plain");
+                    pkt->size_bytes = payload->size();
+                    get_src_pad("src")->push(pkt);
+                    std::this_thread::sleep_for(std::chrono::milliseconds(_interval_ms));
+                }
+            });
+        } else if (new_s < solis::State::STATE_PLAYING && _running) {
+            _running = false;
+            if (_worker.joinable()) _worker.join();
+        }
+        return true;
+    }
+
+ private:
+    int               _interval_ms{500};
+    std::string       _message{"ping"};
+    std::atomic<bool> _running{false};
+    std::thread       _worker;
+};
+
+SOLIS_DEFINE_PLUGIN(TimerSrc, "timer-src", "0.0.1", "Periodic text packet generator", "SOLIS Team")
