@@ -1,0 +1,50 @@
+#include "core/element.hpp"
+
+namespace solis {
+
+const std::string& Element::name() const { return _name; }
+
+State Element::state() const { return _state; }
+
+bool Element::set_state(State new_state) {
+    if (_state == new_state) return true;
+    if (!on_state_change(_state, new_state)) return false;
+    _state = new_state;
+    return true;
+}
+
+std::shared_ptr<SrcPad> Element::get_src_pad(const std::string& name) {
+    auto it = _src_pads.find(name);
+    return (it != _src_pads.end()) ? it->second : nullptr;
+}
+
+std::shared_ptr<SinkPad> Element::get_sink_pad(const std::string& name) {
+    auto it = _sink_pads.find(name);
+    return (it != _sink_pads.end()) ? it->second : nullptr;
+}
+
+void Element::set_property(const std::string& key, const std::string& value) {
+    _properties[key] = value;
+    on_property_changed(key, value);
+}
+
+std::string Element::get_property(const std::string& key, const std::string& default_val) const {
+    auto it = _properties.find(key);
+    return (it != _properties.end()) ? it->second : default_val;
+}
+
+const std::unordered_map<std::string, std::string>& Element::properties() const { return _properties; }
+
+bool Element::link_to(Element& next, const std::string& src_name, const std::string& sink_name) {
+    auto src  = get_src_pad(src_name);
+    auto sink = next.get_sink_pad(sink_name);
+    return (src && sink) ? src->link(sink) : false;
+}
+
+std::shared_ptr<SrcPad> Element::request_src_pad(const std::string& name_prefix) { return get_src_pad(name_prefix); }
+
+void Element::add_src_pad(std::shared_ptr<SrcPad> pad) { _src_pads[pad->name()] = std::move(pad); }
+
+void Element::add_sink_pad(std::shared_ptr<SinkPad> pad) { _sink_pads[pad->name()] = std::move(pad); }
+
+}  // namespace solis

@@ -1,8 +1,10 @@
-#include "include/core/pipeline.hpp"
-#include <iostream>
+#include "core/pipeline.hpp"
+#include "../print_color.hpp"
 #include <thread>
 
 int main() {
+    EXAMPLE_LOG("Buffer pipeline (5 iterations with runtime property update)");
+
     solis::PluginManager::instance().load_default_paths();
 
     std::string err;

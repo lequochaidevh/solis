@@ -3,7 +3,7 @@
 #include <memory>
 
 #define SOLIS_MAKE_VERSION(major, minor, patch) \
-    (((uint32_t)(major) << 16) | ((uint32_t)(minor) << 8) | (uint32_t)(patch))
+    ((static_cast<uint32_t>(major) << 16) | (static_cast<uint32_t>(minor) << 8) | static_cast<uint32_t>(patch))
 
 #define SOLIS_PLUGIN_API_VERSION     SOLIS_MAKE_VERSION(0, 0, 1)  // Value = 0x00000001
 #define SOLIS_PLUGIN_API_VERSION_STR "0.0.1"

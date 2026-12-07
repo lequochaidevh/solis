@@ -15,12 +15,8 @@ constexpr uint64_t hash_type(const char* str, uint64_t hash = 146959810393466560
 struct TypeDescriptor {
     std::string name;
     uint64_t    id;
-
     TypeDescriptor(std::string type_name = "any") : name(std::move(type_name)), id(hash_type(this->name.c_str())) {}
-
-    bool is_compatible_with(const TypeDescriptor& other) const {
-        return name == "any" || other.name == "any" || id == other.id;
-    }
+    bool is_compatible_with(const TypeDescriptor& other) const;
 };
 
 // A single immutable memory slice (Zero-Copy)
@@ -35,41 +31,30 @@ struct Packet {
     TypeDescriptor        type;
     uint64_t              timestamp_ns{0};
     size_t                size_bytes{0};
-
     // Zero-copy scatter-gather slices (used when appending/prepending data)
     std::vector<BufferSlice> slices;
-
-    // Extensible type-erased metadata tags (e.g., headers, AI detections, CRC)
+    // Extensible type-erased metadata
     std::unordered_map<std::string, std::shared_ptr<void>> meta;
 
     // Helper C++17 (Zero-copy ownership)
     template <typename T>
     static std::shared_ptr<Packet> make(std::shared_ptr<T> payload, const std::string& type_name) {
-        auto pkt        = std::make_shared<Packet>();
-        pkt->type       = TypeDescriptor(type_name);
-        pkt->size_bytes = sizeof(T);
+        auto pkt  = std::make_shared<Packet>();
+        pkt->type = TypeDescriptor(type_name);
         pkt->timestamp_ns =
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
                 .count();
 
-        // Register primary payload as the first zero-copy slice
-        const auto* raw_ptr = reinterpret_cast<const uint8_t*>(payload.get());
-        pkt->data           = std::static_pointer_cast<void>(std::move(payload));
-        pkt->slices.push_back(BufferSlice{pkt->data, raw_ptr, pkt->size_bytes});
-        return pkt;
-    }
+        const uint8_t* raw_ptr = nullptr;
+        if constexpr (std::is_same_v<T, std::string>) {
+            pkt->size_bytes = payload ? payload->size() : 0;
+            raw_ptr         = payload ? reinterpret_cast<const uint8_t*>(payload->data()) : nullptr;
+        } else {
+            pkt->size_bytes = sizeof(T);
+            raw_ptr         = reinterpret_cast<const uint8_t*>(payload.get());
+        }
 
-    // Specialized factory for std::string so slice points to string characters (not std::string object)
-    static std::shared_ptr<Packet> make(std::shared_ptr<std::string> payload, const std::string& type_name) {
-        auto pkt        = std::make_shared<Packet>();
-        pkt->type       = TypeDescriptor(type_name);
-        pkt->size_bytes = payload->size();
-        pkt->timestamp_ns =
-            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
-                .count();
-
-        const auto* raw_ptr = reinterpret_cast<const uint8_t*>(payload->data());
-        pkt->data           = std::static_pointer_cast<void>(std::move(payload));
+        pkt->data = std::static_pointer_cast<void>(std::move(payload));
         pkt->slices.push_back(BufferSlice{pkt->data, raw_ptr, pkt->size_bytes});
         return pkt;
     }

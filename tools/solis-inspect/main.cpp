@@ -1,4 +1,4 @@
-#include "include/core/plugin_manager.hpp"
+#include "core/plugin_manager.hpp"
 #include <iostream>
 #include <iomanip>
 
