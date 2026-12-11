@@ -5,6 +5,7 @@
 #include <chrono>
 #include <vector>
 #include <unordered_map>
+#include <typeindex>
 
 namespace solis {
 
@@ -26,6 +27,11 @@ struct BufferSlice {
     size_t                size{0};
 };
 
+struct MetaEntry {
+    std::shared_ptr<void> value;
+    std::type_index       type{typeid(void)};
+};
+
 struct Packet {
     std::shared_ptr<void> data;
     TypeDescriptor        type;
@@ -34,7 +40,7 @@ struct Packet {
     // Zero-copy scatter-gather slices (used when appending/prepending data)
     std::vector<BufferSlice> slices;
     // Extensible type-erased metadata
-    std::unordered_map<std::string, std::shared_ptr<void>> meta;
+    std::unordered_map<std::string, MetaEntry> meta;
 
     // Helper C++17 (Zero-copy ownership)
     template <typename T>
@@ -67,6 +73,13 @@ struct Packet {
     // Create a shallow zero-copy clone of this Packet
     std::shared_ptr<Packet> shallow_clone() const { return std::make_shared<Packet>(*this); }
 
+    static std::shared_ptr<Packet> make_writable(std::shared_ptr<Packet>& pkt) {
+        if (pkt && pkt.use_count() > 1) {
+            pkt = pkt->shallow_clone();
+        }
+        return pkt;
+    }
+
     // Zero-copy append: attaches a new memory block at the end
     template <typename T>
     void append_slice(std::shared_ptr<T> extra_owner, const uint8_t* ptr, size_t len) {
@@ -83,13 +96,22 @@ struct Packet {
 
     template <typename T>
     void set_meta(const std::string& key, std::shared_ptr<T> value) {
-        meta[key] = std::static_pointer_cast<void>(std::move(value));
+        meta[key] = MetaEntry{std::move(value), std::type_index(typeid(T))};
     }
 
     template <typename T>
     std::shared_ptr<T> get_meta(const std::string& key) const {
         auto it = meta.find(key);
-        return (it != meta.end()) ? std::static_pointer_cast<T>(it->second) : nullptr;
+        if (it == meta.end() || it->second.type != std::type_index(typeid(T))) {
+            return nullptr;
+        }
+        return std::static_pointer_cast<T>(it->second.value);
+    }
+
+    template <typename T>
+    bool has_meta(const std::string& key) const {
+        auto it = meta.find(key);
+        return it != meta.end() && it->second.type == std::type_index(typeid(T));
     }
 };
 

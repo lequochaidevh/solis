@@ -15,7 +15,7 @@ class SinkPad;
 class Pad {
  public:
     enum class Direction { SRC, SINK };
-    using ProbeCallback = std::function<bool(PacketPtr&)>;
+    using ProbeCallback = std::function<bool(const PacketPtr&)>;
     Pad(std::string name, Direction dir, TypeDescriptor caps, Element* parent)
         : _name(std::move(name)), _direction(dir), _caps(std::move(caps)), _parent(parent) {}
     virtual ~Pad() = default;

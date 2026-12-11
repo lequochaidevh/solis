@@ -43,6 +43,8 @@ bool Element::link_to(Element& next, const std::string& src_name, const std::str
 
 std::shared_ptr<SrcPad> Element::request_src_pad(const std::string& name_prefix) { return get_src_pad(name_prefix); }
 
+std::shared_ptr<SinkPad> Element::request_sink_pad(const std::string& name_prefix) { return get_sink_pad(name_prefix); }
+
 void Element::add_src_pad(std::shared_ptr<SrcPad> pad) { _src_pads[pad->name()] = std::move(pad); }
 
 void Element::add_sink_pad(std::shared_ptr<SinkPad> pad) { _sink_pads[pad->name()] = std::move(pad); }
