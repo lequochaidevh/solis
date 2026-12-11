@@ -8,6 +8,11 @@ foreach(tool_name ${TOOL_DIRS})
         if(TOOL_SOURCES)
             add_executable(${tool_name} ${TOOL_SOURCES})
             target_link_libraries(${tool_name} PRIVATE solis)
+            set_target_properties(${tool_name} PROPERTIES
+                RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools"
+            )
+
+            install(TARGETS ${tool_name} RUNTIME DESTINATION tools)
         endif()
     endif()
 endforeach()
