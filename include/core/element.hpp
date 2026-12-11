@@ -22,7 +22,8 @@ class Element {
     std::string              get_property(const std::string& key, const std::string& default_val = "") const;
     const std::unordered_map<std::string, std::string>& properties() const;
     bool link_to(Element& next, const std::string& src_name = "src", const std::string& sink_name = "sink");
-    virtual std::shared_ptr<SrcPad> request_src_pad(const std::string& name_prefix = "src");
+    virtual std::shared_ptr<SrcPad>  request_src_pad(const std::string& name_prefix = "src");
+    virtual std::shared_ptr<SinkPad> request_sink_pad(const std::string& name_prefix = "sink");
 
  protected:
     void add_src_pad(std::shared_ptr<SrcPad> pad);

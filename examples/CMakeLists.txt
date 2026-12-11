@@ -17,3 +17,12 @@ foreach(example_name ${EXAMPLE_DIR})
         endif()
     endif()
 endforeach()
+
+set(ROUTER_CONF_SRC "${CMAKE_SOURCE_DIR}/examples/asset/router.conf")
+set(ROUTER_CONF_DST "${CMAKE_BINARY_DIR}/examples/router.conf")
+
+add_custom_target(link_router_conf ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/examples"
+    COMMAND ${CMAKE_COMMAND} -E create_symlink "${ROUTER_CONF_SRC}" "${ROUTER_CONF_DST}"
+    COMMENT "Creating symlink for router.conf in build/examples/"
+)

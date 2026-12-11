@@ -24,7 +24,7 @@ class Pad {
     Element*              parent() const;
     uint64_t              add_probe(ProbeCallback cb);
     void                  remove_probe(uint64_t probe_id);
-    bool                  run_probes(PacketPtr& packet);
+    bool                  run_probes(const PacketPtr& packet);
 
  protected:
     std::string    _name;

@@ -40,29 +40,23 @@ int main() {
     uint64_t src_probe_id = 0;
     if (src && src->get_src_pad()) {
         src_probe_id = src->get_src_pad()->add_probe([&packet_seq](const solis::PacketPtr& pkt) {
-            // Shallow clone before mutating so shared packets on other branches stay untouched
-            std::cout << "[Src Probe] Triggered!\n";
-            auto out_pkt = pkt;
-            solis::Packet::make_writable(out_pkt);
-
             uint64_t current_seq = packet_seq.fetch_add(1, std::memory_order_relaxed);
             auto     meta        = std::make_shared<TelemetryMeta>(
                 TelemetryMeta{current_seq, 42.5 + static_cast<double>(current_seq), (current_seq % 2 == 0)});
 
             pkt->set_meta("telemetry", meta);
-            return true;  // Forward packet downstream
+            std::cout << "[Src Probe] Attached seq=" << current_seq << "\n";
+            return true;
         });
     }
 
     // 2. Attach a probe on the sink's SinkPad to read metadata (and optionally filter packets)
     if (sink && sink->get_sink_pad()) {
         sink->get_sink_pad()->add_probe([](const solis::PacketPtr& pkt) {
-            std::cout << "[Sink Probe] Triggered! meta_count=" << pkt->meta.size() << "\n";
             if (auto meta = pkt->get_meta<TelemetryMeta>("telemetry")) {
                 std::cout << "[Sink Probe] seq=" << meta->seq << " temp=" << meta->cpu_temp_c << "C"
                           << " priority=" << (meta->is_priority ? "YES" : "NO") << "\n";
 
-                // Example: Drop odd-numbered packets at the sink
                 if (!meta->is_priority) {
                     std::cout << "[Sink Probe] Dropping non-priority packet seq=" << meta->seq << "\n";
                     return false;

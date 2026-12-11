@@ -32,8 +32,10 @@ class Pipeline : public Element {
         std::vector<std::pair<std::string, std::string>> properties;
     };
     struct LinkSpec {
-        size_t src_idx;
-        size_t dst_idx;
+        size_t      src_idx{0};
+        std::string src_pad;  // Empty means default request_src_pad("src")
+        size_t      dst_idx{0};
+        std::string dst_pad;  // Empty means default request_sink_pad("sink")
     };
     std::vector<std::shared_ptr<Element>> _elements;
 };

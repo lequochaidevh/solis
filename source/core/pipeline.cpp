@@ -27,26 +27,41 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
     std::vector<LinkSpec>                   links;
     std::unordered_map<std::string, size_t> alias_to_idx;
 
-    int  prev_idx     = -1;
-    int  curr_idx     = -1;
-    bool pending_link = false;
+    int         prev_idx = -1;
+    int         curr_idx = -1;
+    std::string prev_src_pad;
+    bool        pending_link = false;
 
     for (const auto& token : tokens) {
         // Case 1: Link operator '!'
         if (token == "!") {
-            if (curr_idx < 0) return set_err("Syntax error near '!'");
+            if (curr_idx < 0 || pending_link) return set_err("Syntax error near '!'");
             prev_idx     = curr_idx;
             curr_idx     = -1;
             pending_link = true;
             continue;
         }
 
-        // Case 2: Branch reference 't.'
-        if (!pending_link && token.size() > 1 && token.back() == '.') {
-            std::string ref = token.substr(0, token.size() - 1);
-            auto        it  = alias_to_idx.find(ref);
+        // Case 2: Pad / Branch reference '<alias>.' or '<alias>.<pad_name>' (e.g., 'r.', 'r.src_0', 'r.sink_1')
+        auto dot_pos = token.find('.');
+        if (dot_pos != std::string::npos && dot_pos > 0 && token.find('=') == std::string::npos) {
+            std::string ref = token.substr(0, dot_pos);
+            std::string pad = token.substr(dot_pos + 1);
+
+            auto it = alias_to_idx.find(ref);
             if (it == alias_to_idx.end()) return set_err("Unknown reference '" + ref + "'");
-            curr_idx = static_cast<int>(it->second);
+
+            size_t target_idx = it->second;
+            if (pending_link) {
+                if (prev_idx < 0) return set_err("Dangling '!' before '" + token + "'");
+                links.push_back(
+                    LinkSpec{static_cast<size_t>(prev_idx), std::move(prev_src_pad), target_idx, std::move(pad)});
+                prev_src_pad.clear();
+                pending_link = false;
+            } else {
+                prev_src_pad = std::move(pad);
+            }
+            curr_idx = static_cast<int>(target_idx);
             continue;
         }
 
@@ -57,11 +72,17 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
             std::string key = token.substr(0, eq_pos);
             std::string val = token.substr(eq_pos + 1);
 
+            // Strip surrounding quotes if parse_launch used simple whitespace splitting
+            if (val.size() >= 2 && val.front() == '"' && val.back() == '"') {
+                val = val.substr(1, val.size() - 2);
+            }
+
             if (key == "name") {
                 specs[curr_idx].alias = val;
                 alias_to_idx[val]     = static_cast<size_t>(curr_idx);
+            } else {
+                specs[curr_idx].properties.emplace_back(std::move(key), std::move(val));
             }
-            specs[curr_idx].properties.emplace_back(std::move(key), std::move(val));
             continue;
         }
 
@@ -70,7 +91,9 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
         specs.push_back(ElementSpec{token, "", {}});
 
         if (pending_link && prev_idx >= 0) {
-            links.push_back(LinkSpec{static_cast<size_t>(prev_idx), static_cast<size_t>(curr_idx)});
+            links.push_back(
+                LinkSpec{static_cast<size_t>(prev_idx), std::move(prev_src_pad), static_cast<size_t>(curr_idx), ""});
+            prev_src_pad.clear();
             pending_link = false;
         }
     }
@@ -95,13 +118,21 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
         pipe->add_element(elem);
     }
 
-    for (const auto& [src_idx, dst_idx] : links) {
-        auto src_elem = pipe->_elements[src_idx];
-        auto dst_elem = pipe->_elements[dst_idx];
-        auto src_pad  = src_elem->request_src_pad();
-        auto sink_pad = dst_elem->get_sink_pad();
+    for (const auto& [src_idx, src_pad_name, dst_idx, dst_pad_name] : links) {
+        auto& src_elem = pipe->_elements[src_idx];
+        auto& dst_elem = pipe->_elements[dst_idx];
 
-        if (!src_pad || !sink_pad || !src_pad->link(sink_pad)) {
+        auto src_pad = src_pad_name.empty()
+                           ? src_elem->request_src_pad()
+                           : (src_elem->get_src_pad(src_pad_name) ? src_elem->get_src_pad(src_pad_name)
+                                                                  : src_elem->request_src_pad(src_pad_name));
+
+        auto dst_pad = dst_pad_name.empty()
+                           ? dst_elem->request_sink_pad()
+                           : (dst_elem->get_sink_pad(dst_pad_name) ? dst_elem->get_sink_pad(dst_pad_name)
+                                                                   : dst_elem->request_sink_pad(dst_pad_name));
+
+        if (!src_pad || !dst_pad || !src_pad->link(dst_pad)) {
             return set_err("Failed to link " + src_elem->name() + " -> " + dst_elem->name());
         }
     }
