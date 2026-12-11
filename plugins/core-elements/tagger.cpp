@@ -16,16 +16,14 @@ class TaggerElement : public solis::Element {
                 // 1. Shallow clone the Packet wrapper (0 bytes of original payload copied)
                 auto out_pkt = pkt->shallow_clone();
 
-                // 2. Prepend prefix slice if configured
+                // 2. Attach prefix metadata if configured
                 if (!_prefix.empty()) {
-                    auto head = std::make_shared<std::string>(_prefix);
-                    out_pkt->prepend_slice(head, reinterpret_cast<const uint8_t*>(head->data()), head->size());
+                    out_pkt->append_meta<std::string>("prefix", std::make_shared<std::string>(_prefix));
                 }
 
-                // 3. Append suffix slice if configured
+                // 3. Attach suffix metadata if configured
                 if (!_suffix.empty()) {
-                    auto tail = std::make_shared<std::string>(_suffix);
-                    out_pkt->append_slice(tail, reinterpret_cast<const uint8_t*>(tail->data()), tail->size());
+                    out_pkt->append_meta<std::string>("suffix", std::make_shared<std::string>(_suffix));
                 }
 
                 src->push(out_pkt);

@@ -1,16 +1,20 @@
 #pragma once
+
+#include <chrono>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <string>
-#include <chrono>
-#include <vector>
-#include <unordered_map>
+#include <type_traits>
 #include <typeindex>
+#include <unordered_map>
+#include <utility>
+#include <algorithm>
 
 namespace solis {
 
-constexpr uint64_t hash_type(const char* str, uint64_t hash = 14695981039346656037ULL) {
-    return (*str == 0) ? hash : hash_type(str + 1, (hash ^ static_cast<uint64_t>(*str)) * 1099511628211ULL);
+constexpr uint64_t hash_type(const char* str, uint64_t hash = 14695981039346656037ULL) noexcept {
+    return (*str == '\0') ? hash : hash_type(str + 1, (hash ^ static_cast<uint8_t>(*str)) * 1099511628211ULL);
 }
 
 struct TypeDescriptor {
@@ -20,14 +24,8 @@ struct TypeDescriptor {
     bool is_compatible_with(const TypeDescriptor& other) const;
 };
 
-// A single immutable memory slice (Zero-Copy)
-struct BufferSlice {
-    std::shared_ptr<void> owner;  // Keeps memory alive via ref-counting
-    const uint8_t*        ptr{nullptr};
-    size_t                size{0};
-};
-
 struct MetaEntry {
+    std::string           key;
     std::shared_ptr<void> value;
     std::type_index       type{typeid(void)};
 };
@@ -37,12 +35,20 @@ struct Packet {
     TypeDescriptor        type;
     uint64_t              timestamp_ns{0};
     size_t                size_bytes{0};
-    // Zero-copy scatter-gather slices (used when appending/prepending data)
-    std::vector<BufferSlice> slices;
-    // Extensible type-erased metadata
-    std::unordered_map<std::string, MetaEntry> meta;
 
-    // Helper C++17 (Zero-copy ownership)
+    Packet() = default;
+
+    // Custom copy constructor required because std::mutex is non-copyable.
+    Packet(const Packet& other)
+        : data(other.data), type(other.type), timestamp_ns(other.timestamp_ns), size_bytes(other.size_bytes) {
+        std::lock_guard<std::mutex> lock(other._meta_mutex);
+        _meta_chain = other._meta_chain;
+    }
+    Packet& operator=(const Packet&) = delete;
+    Packet(Packet&&)                 = delete;
+    Packet& operator=(Packet&&) = delete;
+
+    // Zero-copy packet factory
     template <typename T>
     static std::shared_ptr<Packet> make(std::shared_ptr<T> payload, const std::string& type_name) {
         auto pkt  = std::make_shared<Packet>();
@@ -51,17 +57,13 @@ struct Packet {
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
                 .count();
 
-        const uint8_t* raw_ptr = nullptr;
         if constexpr (std::is_same_v<T, std::string>) {
             pkt->size_bytes = payload ? payload->size() : 0;
-            raw_ptr         = payload ? reinterpret_cast<const uint8_t*>(payload->data()) : nullptr;
         } else {
-            pkt->size_bytes = sizeof(T);
-            raw_ptr         = reinterpret_cast<const uint8_t*>(payload.get());
+            pkt->size_bytes = payload ? sizeof(T) : 0;
         }
 
         pkt->data = std::static_pointer_cast<void>(std::move(payload));
-        pkt->slices.push_back(BufferSlice{pkt->data, raw_ptr, pkt->size_bytes});
         return pkt;
     }
 
@@ -70,7 +72,7 @@ struct Packet {
         return std::static_pointer_cast<T>(data);
     }
 
-    // Create a shallow zero-copy clone of this Packet
+    // Shallow zero-copy clone of the Packet wrapper
     std::shared_ptr<Packet> shallow_clone() const { return std::make_shared<Packet>(*this); }
 
     static std::shared_ptr<Packet> make_writable(std::shared_ptr<Packet>& pkt) {
@@ -80,39 +82,76 @@ struct Packet {
         return pkt;
     }
 
-    // Zero-copy append: attaches a new memory block at the end
-    template <typename T>
-    void append_slice(std::shared_ptr<T> extra_owner, const uint8_t* ptr, size_t len) {
-        slices.push_back(BufferSlice{std::static_pointer_cast<void>(std::move(extra_owner)), ptr, len});
-        size_bytes += len;
-    }
-
-    // Zero-copy prepend: attaches a header slice at the front
-    template <typename T>
-    void prepend_slice(std::shared_ptr<T> header_owner, const uint8_t* ptr, size_t len) {
-        slices.insert(slices.begin(), BufferSlice{std::static_pointer_cast<void>(std::move(header_owner)), ptr, len});
-        size_bytes += len;
-    }
-
+    // Thread-safe metadata operations
     template <typename T>
     void set_meta(const std::string& key, std::shared_ptr<T> value) {
-        meta[key] = MetaEntry{std::move(value), std::type_index(typeid(T))};
+        std::lock_guard<std::mutex> lock(_meta_mutex);
+        for (auto it = _meta_chain.rbegin(); it != _meta_chain.rend(); ++it) {
+            if (it->key == key) {
+                it->value = std::move(value);
+                it->type  = std::type_index(typeid(T));
+                return;
+            }
+        }
+        _meta_chain.push_back(MetaEntry{key, std::move(value), std::type_index(typeid(T))});
     }
 
+    // Appends to chain without overwriting (meta1 -> meta2 -> meta3)
+    template <typename T>
+    void append_meta(const std::string& key, std::shared_ptr<T> value) {
+        std::lock_guard<std::mutex> lock(_meta_mutex);
+        _meta_chain.push_back(MetaEntry{key, std::move(value), std::type_index(typeid(T))});
+    }
+
+    // Gets the most recent entry matching key & type
     template <typename T>
     std::shared_ptr<T> get_meta(const std::string& key) const {
-        auto it = meta.find(key);
-        if (it == meta.end() || it->second.type != std::type_index(typeid(T))) {
-            return nullptr;
+        std::lock_guard<std::mutex> lock(_meta_mutex);
+        for (auto it = _meta_chain.rbegin(); it != _meta_chain.rend(); ++it) {
+            if (it->key == key) {
+                return (it->type == std::type_index(typeid(T))) ? std::static_pointer_cast<T>(it->value) : nullptr;
+            }
         }
-        return std::static_pointer_cast<T>(it->second.value);
+        return nullptr;
+    }
+
+    // Gets the full ordered chain (meta1 -> meta2 -> meta3) for a key
+    template <typename T>
+    std::vector<std::shared_ptr<T>> get_all_meta(const std::string& key) const {
+        std::lock_guard<std::mutex>     lock(_meta_mutex);
+        std::vector<std::shared_ptr<T>> result;
+        for (const auto& entry : _meta_chain) {
+            if (entry.key == key && entry.type == std::type_index(typeid(T))) {
+                result.push_back(std::static_pointer_cast<T>(entry.value));
+            }
+        }
+        return result;
     }
 
     template <typename T>
     bool has_meta(const std::string& key) const {
-        auto it = meta.find(key);
-        return it != meta.end() && it->second.type == std::type_index(typeid(T));
+        std::lock_guard<std::mutex> lock(_meta_mutex);
+        for (auto it = _meta_chain.rbegin(); it != _meta_chain.rend(); ++it) {
+            if (it->key == key) {
+                return it->type == std::type_index(typeid(T));
+            }
+        }
+        return false;
     }
+
+    // Removes all metadata entries matching key
+    bool remove_meta(const std::string& key) {
+        std::lock_guard<std::mutex> lock(_meta_mutex);
+        const auto                  old_size = _meta_chain.size();
+        _meta_chain.erase(
+            std::remove_if(_meta_chain.begin(), _meta_chain.end(), [&](const MetaEntry& e) { return e.key == key; }),
+            _meta_chain.end());
+        return _meta_chain.size() != old_size;
+    }
+
+ private:
+    mutable std::mutex     _meta_mutex;
+    std::vector<MetaEntry> _meta_chain;
 };
 
 using PacketPtr = std::shared_ptr<Packet>;

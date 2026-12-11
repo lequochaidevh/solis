@@ -8,12 +8,21 @@ class TaggerLogSink : public solis::Element {
             "sink", solis::TypeDescriptor("any"), this, [this](const solis::PacketPtr& pkt) {
                 std::cout << "[" << _name << "] (" << pkt->type.name << ", " << pkt->size_bytes << "B) ";
 
+                // Outer-to-inner prefix: tagger2 -> tagger1
+                auto prefixes = pkt->get_all_meta<std::string>("prefix");
+                for (auto it = prefixes.rbegin(); it != prefixes.rend(); ++it) {
+                    std::cout << **it;
+                }
+
                 if (pkt->type.name == "text/plain") {
-                    for (const auto& slice : pkt->slices) {
-                        std::cout.write(reinterpret_cast<const char*>(slice.ptr), slice.size);
-                    }
+                    if (auto text = pkt->get<std::string>()) std::cout << *text;
                 } else {
-                    std::cout << "<binary " << pkt->slices.size() << " slice(s)>";
+                    std::cout << "<binary " << pkt->size_bytes << "B>";
+                }
+
+                // Inner-to-outer suffix: tagger1 -> tagger2
+                for (const auto& suf : pkt->get_all_meta<std::string>("suffix")) {
+                    std::cout << *suf;
                 }
                 std::cout << "\n";
             }));
