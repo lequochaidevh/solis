@@ -47,4 +47,8 @@ class TimerSrc : public solis::Element {
     std::thread       _worker;
 };
 
-SOLIS_DEFINE_PLUGIN(TimerSrc, "timersrc", "0.0.1", "Periodic text packet generator", "SOLIS Team")
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(TimerSrc, "timersrc", "0.0.1", "Periodic text packet generator", "SOLIS Core Team",
+                               SOLIS_PROPERTY("interval_ms", "int", "1000",
+                                              "Interval between generated packets in milliseconds"),
+                               SOLIS_PROPERTY("message", "string", "\"ping\"",
+                                              "Base text payload emitted on each timer tick"))

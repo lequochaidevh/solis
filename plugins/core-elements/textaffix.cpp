@@ -1,9 +1,9 @@
 #include "plugin/plugin_abi.hpp"
 #include <string>
 
-class TextAffixElement : public solis::Element {
+class TextAffix : public solis::Element {
  public:
-    explicit TextAffixElement(std::string name) : Element(std::move(name)) {
+    explicit TextAffix(std::string name) : Element(std::move(name)) {
         auto src = std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("any"), this);
         add_src_pad(src);
 
@@ -44,5 +44,7 @@ class TextAffixElement : public solis::Element {
     std::string _suffix{" [TAGGED]"};
 };
 
-SOLIS_DEFINE_PLUGIN(TextAffixElement, "textaffix", "0.0.1", "Attaches zero-copy prefix and suffix slices to packets",
-                    "SOLIS Team")
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(TextAffix, "textaffix", "0.0.1",
+                               "Attaches zero-copy prefix and suffix metadata to packets", "SOLIS Core Team",
+                               SOLIS_PROPERTY("prefix", "string", "\"\"", "Prefix string attached to packet metadata"),
+                               SOLIS_PROPERTY("suffix", "string", "\"\"", "Suffix string attached to packet metadata"))

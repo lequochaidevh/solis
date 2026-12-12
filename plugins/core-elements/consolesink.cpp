@@ -17,4 +17,7 @@ class ConsoleSink : public solis::Element {
     }
 };
 
-SOLIS_DEFINE_PLUGIN(ConsoleSink, "consolesink", "0.0.1", "Prints incoming packets to stdout", "SOLIS Team")
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(
+    ConsoleSink, "consolesink", "0.0.1", "Prints incoming packets to stdout", "SOLIS Core Team",
+    SOLIS_PROPERTY("prefix", "string", "\"\"", "Optional label prepended to each printed line"),
+    SOLIS_PROPERTY("silent", "bool", "false", "Suppress stdout printing while continuing to consume packets"))

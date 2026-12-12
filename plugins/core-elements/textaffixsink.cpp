@@ -29,4 +29,9 @@ class TextAffixSink : public solis::Element {
     }
 };
 
-SOLIS_DEFINE_PLUGIN(TextAffixSink, "textaffixsink", "0.0.1", "Prints incoming packets to stdout", "SOLIS Team")
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(TextAffixSink, "textaffixsink", "0.0.1",
+                               "Prints incoming packets with accumulated affix metadata to stdout", "SOLIS Core Team",
+                               SOLIS_PROPERTY("show_timestamp", "bool", "false",
+                                              "Include nanosecond packet timestamp in console output"),
+                               SOLIS_PROPERTY("show_type", "bool", "true",
+                                              "Include packet type descriptor name in console output"))

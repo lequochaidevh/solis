@@ -5,9 +5,9 @@
 #include <thread>
 #include <atomic>
 
-class QueueElement : public solis::Element {
+class Queue : public solis::Element {
  public:
-    explicit QueueElement(std::string name) : Element(std::move(name)) {
+    explicit Queue(std::string name) : Element(std::move(name)) {
         auto src = std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("any"), this);
         add_src_pad(src);
 
@@ -22,7 +22,7 @@ class QueueElement : public solis::Element {
         add_sink_pad(sink);
     }
 
-    ~QueueElement() override { set_state(solis::State::SOLIS_NULL); }
+    ~Queue() override { set_state(solis::State::SOLIS_NULL); }
 
  protected:
     bool on_state_change(solis::State old_s, solis::State new_s) override {
@@ -62,4 +62,6 @@ class QueueElement : public solis::Element {
     std::thread                  _worker;
 };
 
-SOLIS_DEFINE_PLUGIN(QueueElement, "queue", "0.0.1", "Thread decoupling packet queue", "SOLIS Team")
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(Queue, "queue", "0.0.1", "Thread-decoupling bounded packet queue", "SOLIS Core Team",
+                               SOLIS_PROPERTY("max_size", "int", "64",
+                                              "Maximum number of packets buffered before blocking or dropping"))

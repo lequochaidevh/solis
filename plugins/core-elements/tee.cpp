@@ -2,9 +2,9 @@
 #include <mutex>
 #include <vector>
 
-class TeeElement : public solis::Element {
+class Tee : public solis::Element {
  public:
-    explicit TeeElement(std::string name) : Element(std::move(name)) {
+    explicit Tee(std::string name) : Element(std::move(name)) {
         auto sink = std::make_shared<solis::SinkPad>(
             "sink", solis::TypeDescriptor("any"), this, [this](const solis::PacketPtr& pkt) {
                 std::lock_guard<std::mutex> lock(_mtx);
@@ -30,4 +30,4 @@ class TeeElement : public solis::Element {
     std::vector<std::shared_ptr<solis::SrcPad>> _branches;
 };
 
-SOLIS_DEFINE_PLUGIN(TeeElement, "tee", "0.0.1", "Splits incoming stream into multiple zero-copy branches", "SOLIS Team")
+SOLIS_DEFINE_PLUGIN(Tee, "tee", "0.0.1", "Splits incoming stream into multiple zero-copy branches", "SOLIS Core Team")

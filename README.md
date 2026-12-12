@@ -14,7 +14,7 @@ Existing pipeline frameworks excel at multimedia processing but introduce heavy 
 ### 1.1 Overview & Coding Conventions
 * **Language & Standard:** C++17 (GCC 9+), CMake 3.16+.
 * **Naming & Style Conventions:**
-  * **Classes / Structs:** `PascalCase` (e.g., `RouterElement`, `TypeDescriptor`, `PluginManager`, `Bus`).
+  * **Classes / Structs:** `PascalCase` (e.g., `Router`, `TypeDescriptor`, `PluginManager`, `Bus`).
   * **Methods / Functions / Variables:** `snake_case` (e.g., `request_sink_pad()`, `parse_launch()`, `timed_pop()`).
   * **Private / Protected Class Members:** `_underscore_prefixed` (e.g., `_src_pads`, `_meta_chain`, `_pipeline_bus`, `_elements`).
   * **Code Comments:** English only in all source and header files.

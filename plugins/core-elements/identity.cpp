@@ -1,9 +1,9 @@
 #include "plugin/plugin_abi.hpp"
 #include <iostream>
 
-class IdentityElement : public solis::Element {
+class Identity : public solis::Element {
  public:
-    explicit IdentityElement(std::string name) : Element(std::move(name)) {
+    explicit Identity(std::string name) : Element(std::move(name)) {
         auto src = std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("any"), this);
         add_src_pad(src);
 
@@ -17,5 +17,7 @@ class IdentityElement : public solis::Element {
     }
 };
 
-SOLIS_DEFINE_PLUGIN(IdentityElement, "identity", "0.0.1", "Pass-through element for debugging and latency inspection",
-                    "SOLIS Team")
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(Identity, "identity", "0.0.1",
+                               "Pass-through element for debugging and latency inspection", "SOLIS Core Team",
+                               SOLIS_PROPERTY("silent", "bool", "true",
+                                              "Disable per-packet debug logging on pass-through"))

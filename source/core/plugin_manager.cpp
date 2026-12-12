@@ -74,6 +74,10 @@ bool PluginManager::load_plugin(const std::string& so_path) {
     plugin->create_fn  = create_fn;
     plugin->destroy_fn = destroy_fn;
 
+    std::error_code ec;
+    auto            canonical_path = std::filesystem::weakly_canonical(so_path, ec);
+    plugin->so_path                = ec ? so_path : canonical_path.string();
+
     _plugins[meta->name] = std::move(plugin);
     return true;
 }

@@ -10,9 +10,9 @@
 #include <unordered_set>
 #include <vector>
 
-class RouterElement : public solis::Element {
+class Router : public solis::Element {
  public:
-    explicit RouterElement(std::string name) : Element(std::move(name)) {
+    explicit Router(std::string name) : Element(std::move(name)) {
         // Pre-create initial sink pad ("sink_0") and register "sink" alias
         create_new_sink_pad();
         set_property("routes", "");
@@ -310,5 +310,9 @@ class RouterElement : public solis::Element {
     std::shared_ptr<solis::SrcPad>                                                _default_pad;
 };
 
-SOLIS_DEFINE_PLUGIN(RouterElement, "router", "0.0.3",
-                    "Many-to-many zero-copy packet router with nested groups and config support", "SOLIS Team")
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(
+    Router, "router", "0.0.1", "Many-to-many topic router with hierarchical wildcard rules and @group aliases",
+    "SOLIS Core Team",
+    SOLIS_PROPERTY("routes", "string", "\"\"",
+                   "Inline routing DSL rules (e.g., \"compo.{module0,module1} -> src_0; * -> default\")"),
+    SOLIS_PROPERTY("config", "string", "\"\"", "Filesystem path to an external routing configuration file"))

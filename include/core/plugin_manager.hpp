@@ -13,6 +13,7 @@ class PluginManager {
  public:
     struct LoadedPlugin {
         void*                 handle{nullptr};
+        std::string           so_path;
         SolisPluginMetadata   metadata{};
         SolisCreateElementFn  create_fn{nullptr};
         SolisDestroyElementFn destroy_fn{nullptr};
