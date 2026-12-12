@@ -11,10 +11,14 @@ Inspired by GStreamer's modular architecture, **SOLIS** decouples data transport
 Existing pipeline frameworks excel at multimedia processing but introduce heavy overhead and rigid media-centric abstractions when applied to general-purpose systems. Developers building robotics or heterogeneous data pipelines often end up reinventing thread management, buffering, and plugin loading from scratch.
 
 **SOLIS solves this by providing:**
-* **Type-Agnostic Payloads (`*data, type`):** Data flows through the system as an opaque pointer (`void*` or `std::shared_ptr<void>`) paired with a type descriptor (`TypeID` / MIME-like string), enabling zero-copy transmission of structs, tensors, JSON, or raw binary buffers.
-* **Modular Plugin Architecture:** Core execution logic is completely decoupled from business logic. Processing units (`Elements`) are compiled as shared libraries (`.so` / `.dll` / `.dylib`) and loaded dynamically at runtime.
-* **Dynamic Graph Linking:** Build linear pipelines or complex branching DAGs by linking `Source` and `Sink` pads with automatic type-compatibility negotiation.
-* **Modern C++17 Core:** Built with RAII, smart pointers, move semantics, and minimal external dependencies for deterministic performance and memory safety.
+### 1.1 Overview & Coding Conventions
+* **Language & Standard:** C++17 (GCC 9+), CMake 3.16+.
+* **Naming & Style Conventions:**
+  * **Classes / Structs:** `PascalCase` (e.g., `RouterElement`, `TypeDescriptor`, `PluginManager`, `Bus`).
+  * **Methods / Functions / Variables:** `snake_case` (e.g., `request_sink_pad()`, `parse_launch()`, `timed_pop()`).
+  * **Private / Protected Class Members:** `_underscore_prefixed` (e.g., `_src_pads`, `_meta_chain`, `_pipeline_bus`, `_elements`).
+  * **Code Comments:** English only in all source and header files.
+  * **Memory & Safety:** Zero-copy payload transport (`std::shared_ptr<void>` + Copy-on-Write), RAII, strict encapsulation (`class` with private state), and runtime type-safe metadata (`std::type_index`).
 
 ---
 
@@ -32,14 +36,14 @@ Provide command-line utilities to prototype, debug, and run pipelines without wr
   * Scans plugin directories and loads shared libraries dynamically.
   * Outputs detailed metadata: plugin version, author, supported input/output `type` signatures, and configurable properties.
 * **`solis-launch`:**
-  * Parses GStreamer-style pipeline description strings from the terminal (e.g., `solis-launch tcp-src port=8080 ! json-parser ! router ! console-sink`).
+  * Parses GStreamer-style pipeline description strings from the terminal (e.g., `solis-launch tcp-src port=8080 ! json-parser ! router ! consolesink`).
   * Instantiates elements, validates `type` compatibility across links, sets properties, and drives pipeline execution.
 
 ### Phase 3: Standard Plugin Ecosystem & SDK
 Deliver a core set of built-in plugins and a clean C++17 SDK for third-party extensions.
 * **Plugin ABI & Registry:** Macro-based plugin registration (`SOLIS_DEFINE_PLUGIN(...)`) for seamless runtime discovery via `dlopen` / `LoadLibrary`.
 * **Core Plugins:**
-  * *I/O Sources & Sinks:* `file-src`, `file-sink`, `tcp-src`, `udp-sink`, `console-sink`.
+  * *I/O Sources & Sinks:* `file-src`, `file-sink`, `tcp-src`, `udp-sink`, `consolesink`.
   * *Flow Control & Routing:* `tee` (stream splitter), `queue` (thread boundary & buffering), `type-router` (conditional routing based on `type`).
   * *Diagnostics:* `identity` (pass-through payload & latency inspector).
 
@@ -51,8 +55,7 @@ Deliver a core set of built-in plugins and a clean C++17 SDK for third-party ext
 solis/
 ├── CMakeLists.txt              # Root CMake build configuration (C++17)
 ├── include/
-│       ├── core/               # Public headers (Packet, Element, Pad, Pipeline, Bus)
-│       └── plugin/             # Plugin SDK & registration macros
+│   └── core/                   # Public headers (Packet, Element, Pad, Pipeline, Bus)
 ├── src/
 │   └── core/                   # Core framework implementation (libsolis)
 ├── tools/
@@ -70,7 +73,7 @@ solis/
 ## 4. Building from Source
 
 ### Prerequisites
-* **Compiler:** C++17 compliant compiler (`GCC 8+`, `Clang 7+`, or `MSVC 2019+`)
+* **Compiler:** C++17 compliant compiler (`GCC 9+`)
 * **Build System:** `CMake 3.16+`
 
 ### Build Instructions
@@ -89,39 +92,13 @@ cmake --build . -j\$(nproc)
 ### Inspecting Available Plugins
 ```bash
 ./bin/solis-inspect
-./bin/solis-inspect type-router
+./bin/solis-inspect router
 ```
 
 ### Running a Pipeline via CLI
 ```bash
-./bin/solis-launch filesrc location=data.bin ! identity dump=true ! filesink location=out.bin
+./bin/solis-launch timersrc name=src interval_ms=400 message=FromUserApp ! queue ! identity ! consolesink
 ```
-
-### C++17 API Example
-```cpp
-#include <solis.hpp>
-
-int main(int argc, char* argv[]) {
-    solis::init(argc, argv);
-
-    auto pipeline = solis::Pipeline::create("telemetry-pipeline");
-    auto src      = solis::ElementFactory::make("tcp-src", "source");
-    auto filter   = solis::ElementFactory::make("identity", "inspector");
-    auto sink     = solis::ElementFactory::make("console-sink", "output");
-
-    src->set_property("port", 9000);
-
-    pipeline->add({src, filter, sink});
-    solis::Element::link_many({src, filter, sink});
-
-    pipeline->set_state(solis::State::PLAYING);
-    pipeline->wait_for_eos(); // Wait until End-Of-Stream or interrupt
-    pipeline->set_state(solis::State::NULL_STATE);
-
-    return 0;
-}
-```
-
 ---
 
 ## 6. License
