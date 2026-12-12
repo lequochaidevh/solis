@@ -1,4 +1,9 @@
 file(GLOB TOOL_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "${CMAKE_CURRENT_SOURCE_DIR}/*")
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
+
+# use libpthread and define global symbol for dlopen() plugins
+add_link_options(-pthread -Wl,--no-as-needed -Wl,--export-dynamic)
 
 foreach(tool_name ${TOOL_DIRS})
     if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${tool_name}")
@@ -7,7 +12,7 @@ foreach(tool_name ${TOOL_DIRS})
         )
         if(TOOL_SOURCES)
             add_executable(${tool_name} ${TOOL_SOURCES})
-            target_link_libraries(${tool_name} PRIVATE solis)
+            target_link_libraries(${tool_name} PRIVATE solis Threads::Threads)
             set_target_properties(${tool_name} PROPERTIES
                 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tools"
             )

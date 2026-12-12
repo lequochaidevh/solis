@@ -6,24 +6,10 @@
 #include <string>
 #include <unistd.h>
 
+using namespace solis;
+using solis::AnsiColors;
+
 namespace {
-
-struct AnsiColors {
-    const char* reset   = "\033[0m";
-    const char* bold    = "\033[1m";
-    const char* dim     = "\033[2m";
-    const char* cyan    = "\033[36m";
-    const char* green   = "\033[32m";
-    const char* yellow  = "\033[33m";
-    const char* magenta = "\033[35m";
-};
-
-AnsiColors get_colors() {
-    if (!isatty(STDOUT_FILENO) || std::getenv("NO_COLOR") != nullptr) {
-        return AnsiColors{"", "", "", "", "", "", ""};
-    }
-    return AnsiColors{};
-}
 
 void print_usage(const char* prog_name) {
     std::cout << "Usage:\n"
@@ -107,7 +93,8 @@ int main(int argc, char** argv) {
         pm.load_default_paths();
     }
 
-    const AnsiColors colors = get_colors();
+    const auto& cfg    = solis::LogConfig::instance();
+    const auto& colors = cfg.colors();
 
     if (target_plugin.empty()) {
         print_plugin_list(pm, colors);

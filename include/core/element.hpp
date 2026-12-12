@@ -1,6 +1,7 @@
 #pragma once
 #include "pad.hpp"
 #include "bus.hpp"
+#include "log.hpp"
 #include <unordered_map>
 #include <string>
 #include <memory>
