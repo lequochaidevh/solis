@@ -23,7 +23,7 @@ class PluginManager {
     static PluginManager& instance();
     size_t                scan_directory(const std::string& dir_path);  // Scan directory and load all valid .so files
     size_t                load_default_paths();
-    bool load_plugin(const std::string& so_path);  // Factory create Element from plugin name (Ex: "console-sink")
+    bool load_plugin(const std::string& so_path);  // Factory create Element from plugin name (Ex: "consolesink")
     std::shared_ptr<Element> create_element(const std::string& plugin_name, const std::string& instance_name = "");
     const PluginList&        loaded_plugins() const;
 

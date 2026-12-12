@@ -9,7 +9,7 @@ int main() {
 
     std::string err;
     auto        pipeline = solis::Pipeline::parse_launch(
-        "timer-src name=src interval_ms=400 message=FromUserApp ! queue ! identity ! console-sink", &err);
+        "timersrc name=src interval_ms=400 message=FromUserApp ! queue ! identity ! consolesink", &err);
 
     if (!pipeline) {
         std::cerr << "Failed to build pipeline: " << err << "\n";

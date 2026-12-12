@@ -23,6 +23,7 @@ add_library(solis SHARED ${SOLIS_CORE_SOURCES})
 target_include_directories(solis
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/core>
         $<INSTALL_INTERFACE:include>
 )
 
@@ -34,7 +35,6 @@ target_link_libraries(solis
 )
 
 target_compile_options(solis PRIVATE -Wall -Wextra -Wpedantic)
-
 
 # Helper function for building SOLIS plugins into build/plugins/
 function(solis_add_plugin target_name)

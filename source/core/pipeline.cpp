@@ -86,7 +86,7 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
             continue;
         }
 
-        // Case 4: New element name (e.g., "timer-src")
+        // Case 4: New element name (e.g., "timersrc")
         curr_idx = static_cast<int>(specs.size());
         specs.push_back(ElementSpec{token, "", {}});
 
@@ -111,11 +111,11 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
         auto elem = pm.create_element(spec.type, inst_name);
         if (!elem) return set_err("Unknown element '" + spec.type + "'");
 
+        pipe->add_element(elem);
+
         for (const auto& [k, v] : spec.properties) {
             elem->set_property(k, v);
         }
-
-        pipe->add_element(elem);
     }
 
     for (const auto& [src_idx, src_pad_name, dst_idx, dst_pad_name] : links) {
@@ -142,6 +142,7 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
 
 void Pipeline::add_element(const std::shared_ptr<Element>& elem) {
     if (!elem) return;
+    elem->set_bus(_pipeline_bus);  // Automatically connects plugin to Pipeline's Bus
     _elements.push_back(elem);
 }
 
@@ -153,6 +154,8 @@ std::shared_ptr<Element> Pipeline::get_element_by_name(const std::string& name) 
     }
     return nullptr;
 }
+
+BusPtr Pipeline::get_bus() const noexcept { return _pipeline_bus; }
 
 bool Pipeline::on_state_change(State old_s, State new_s) {
     if (new_s > old_s) {

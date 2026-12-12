@@ -1,18 +1,15 @@
 #pragma once
 #include "pad.hpp"
+#include "bus.hpp"
 #include <unordered_map>
 #include <string>
 #include <memory>
-
 namespace solis {
-
 enum class State { SOLIS_NULL = 0, SOLIS_READY = 1, SOLIS_PAUSED = 2, SOLIS_PLAYING = 3 };
-
 class Element {
  public:
     explicit Element(std::string name) : _name(std::move(name)) {}
     virtual ~Element() = default;
-
     const std::string&       name() const;
     State                    state() const;
     virtual bool             set_state(State new_state);
@@ -24,6 +21,8 @@ class Element {
     bool link_to(Element& next, const std::string& src_name = "src", const std::string& sink_name = "sink");
     virtual std::shared_ptr<SrcPad>  request_src_pad(const std::string& name_prefix = "src");
     virtual std::shared_ptr<SinkPad> request_sink_pad(const std::string& name_prefix = "sink");
+    void                             set_bus(const BusPtr& bus);
+    void post_message(MessageType type, const std::string& text, const std::string& debug = "", int code = 0);
 
  protected:
     void add_src_pad(std::shared_ptr<SrcPad> pad);
@@ -37,6 +36,8 @@ class Element {
     State                                                     _state{State::SOLIS_NULL};
     std::unordered_map<std::string, std::shared_ptr<SrcPad>>  _src_pads;
     std::unordered_map<std::string, std::shared_ptr<SinkPad>> _sink_pads;
-};
 
+ private:
+    std::weak_ptr<Bus> _bus;  // Weak reference so elements never cause circular ownership
+};
 }  // namespace solis

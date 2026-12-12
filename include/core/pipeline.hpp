@@ -12,7 +12,10 @@ namespace solis {
 
 class Pipeline : public Element {
  public:
-    explicit Pipeline(std::string name = "pipeline") : Element(std::move(name)) {}
+    explicit Pipeline(std::string name = "pipeline")
+        : Element(std::move(name)), _pipeline_bus(std::make_shared<Bus>()) {
+        set_bus(_pipeline_bus);
+    }
     ~Pipeline() override { set_state(State::SOLIS_NULL); }
     // Parse from a single description string (used in user C++ code)
     static std::shared_ptr<Pipeline> parse_launch(const std::string& pipeline_desc, std::string* error_msg = nullptr);
@@ -21,6 +24,7 @@ class Pipeline : public Element {
                                                   std::string*                    error_msg = nullptr);
     void                             add_element(const std::shared_ptr<Element>& elem);
     std::shared_ptr<Element>         get_element_by_name(const std::string& name) const;
+    BusPtr                           get_bus() const noexcept;
 
  protected:
     bool on_state_change(State old_s, State new_s) override;
@@ -38,6 +42,7 @@ class Pipeline : public Element {
         std::string dst_pad;  // Empty means default request_sink_pad("sink")
     };
     std::vector<std::shared_ptr<Element>> _elements;
+    BusPtr                                _pipeline_bus;
 };
 
 }  // namespace solis

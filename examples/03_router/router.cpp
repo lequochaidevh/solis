@@ -18,16 +18,16 @@ int main(int argc, char* argv[]) {
     // Pipeline description:
     // 1. Two independent timer sources (src_fast, src_slow) feed into the same router
     // 2. Router routes "text/plain" packets to both src_0 and src_1
-    // 3. Branch 1 (src_0) passes through queue + identity (proc_a) -> console-sink (sink_a)
-    // 4. Branch 2 (src_1) passes through identity (proc_b) -> console-sink (sink_b)
+    // 3. Branch 1 (src_0) passes through queue + identity (proc_a) -> consolesink (sink_a)
+    // 4. Branch 2 (src_1) passes through identity (proc_b) -> consolesink (sink_b)
     const std::string pipeline_desc =
-        "timer-src name=src_fast interval_ms=100 message=FastSensor ! "
+        "timersrc name=src_fast interval_ms=100 message=FastSensor ! "
         "router name=r config=\"" +
         conf_str +
         "\" "
-        "timer-src name=src_slow interval_ms=300 message=SlowSensor ! r. "
-        "r.src_0 ! queue ! identity name=proc_a ! console-sink name=sink_a "
-        "r.src_1 ! identity name=proc_b ! console-sink name=sink_b";
+        "timersrc name=src_slow interval_ms=300 message=SlowSensor ! r. "
+        "r.src_0 ! queue ! identity name=proc_a ! consolesink name=sink_a "
+        "r.src_1 ! identity name=proc_b ! consolesink name=sink_b";
 
     std::string err;
     auto        pipeline = solis::Pipeline::parse_launch(pipeline_desc, &err);
@@ -35,6 +35,11 @@ int main(int argc, char* argv[]) {
     if (!pipeline) {
         std::cerr << "Failed to build pipeline: " << err << "\n";
         return 1;
+    }
+
+    if (auto msg = pipeline->get_bus()->timed_pop(std::chrono::seconds(1),
+                                                  solis::MessageType::ERROR | solis::MessageType::EOS)) {
+        std::cerr << "[BUS] " << msg->source_name << ": " << msg->text << "\n";
     }
 
     EXAMPLE_LOG("Starting pipeline...");

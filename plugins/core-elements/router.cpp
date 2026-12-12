@@ -9,7 +9,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include <iostream>
 
 class RouterElement : public solis::Element {
  public:
@@ -191,7 +190,8 @@ class RouterElement : public solis::Element {
     void load_config_file(const std::string& file_path) {
         std::ifstream file(file_path);
         if (!file.is_open()) {
-            std::cerr << "[router] Warning: Cannot open config file: " << file_path << "\n";
+            post_message(solis::MessageType::ERROR, "Cannot open router config file: " + file_path,
+                         "router.cpp:load_config_file", errno);
             return;
         }
 

@@ -45,6 +45,14 @@ std::shared_ptr<SrcPad> Element::request_src_pad(const std::string& name_prefix)
 
 std::shared_ptr<SinkPad> Element::request_sink_pad(const std::string& name_prefix) { return get_sink_pad(name_prefix); }
 
+void Element::set_bus(const BusPtr& bus) { _bus = bus; }
+
+void Element::post_message(MessageType type, const std::string& text, const std::string& debug, int code) {
+    if (auto bus = _bus.lock()) {
+        bus->post(Message::make(type, name(), text, debug, code));
+    }
+}
+
 void Element::add_src_pad(std::shared_ptr<SrcPad> pad) { _src_pads[pad->name()] = std::move(pad); }
 
 void Element::add_sink_pad(std::shared_ptr<SinkPad> pad) { _sink_pads[pad->name()] = std::move(pad); }

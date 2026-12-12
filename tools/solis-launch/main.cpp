@@ -1,4 +1,5 @@
-#include "core/pipeline.hpp"
+#include "pipeline.hpp"
+#include "bus.hpp"
 #include <iostream>
 #include <vector>
 #include <unordered_map>
@@ -9,6 +10,8 @@
 
 std::atomic<bool> g_quit{false};
 void              handle_sigint(int) { g_quit = true; }
+
+using namespace solis;
 
 int main(int argc, char** argv) {
     if (argc < 2) {
@@ -35,7 +38,22 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    auto bus = pipeline->get_bus();
     while (!g_quit) {
+        auto msg = bus->timed_pop(std::chrono::milliseconds(200),
+                                  MessageType::ERROR | MessageType::EOS | MessageType::WARNING);
+        if (!msg) continue;
+
+        if (msg->type == MessageType::ERROR) {
+            std::cerr << "[ERROR] from " << msg->source_name << ": " << msg->text << "\n";
+            break;
+        } else if (msg->type == MessageType::EOS) {
+            std::cout << "[EOS] Stream finished from " << msg->source_name << "\n";
+            break;
+        } else if (msg->type == MessageType::WARNING) {
+            std::cerr << "[WARN] from " << msg->source_name << ": " << msg->text << "\n";
+        }
+
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
 
