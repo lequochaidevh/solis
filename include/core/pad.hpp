@@ -15,16 +15,24 @@ class SinkPad;
 class Pad {
  public:
     enum class Direction { SRC, SINK };
-    using ProbeCallback = std::function<bool(const PacketPtr&)>;
+    enum class CallbackReturnState {
+        Continue,         // Pass data through and keep this probe active
+        DropData,         // Drop the current data/packet (pipeline drop) and keep probe active
+        RemoveProbe,      // Pass data through and auto-unregister this probe (one-shot)
+        DropAndRemove,    // Drop the current data/packet and auto-unregister this probe
+        BreakProbeChain,  // Pass data through, keep probe active, but skip remaining probes in the chain
+        DataError,        // Current data is corrupted/invalid; drop data and trigger error handling/logging
+    };
+    using ProbeCallback = std::function<CallbackReturnState(const PacketPtr&)>;
     Pad(std::string name, Direction dir, TypeDescriptor caps, Element* parent)
         : _name(std::move(name)), _direction(dir), _caps(std::move(caps)), _parent(parent) {}
     virtual ~Pad() = default;
     const std::string&    name() const;
     const TypeDescriptor& caps() const;
     Element*              parent() const;
-    uint64_t              add_probe(ProbeCallback cb);
+    uint64_t              add_probe(ProbeCallback cb);  // return ID
     void                  remove_probe(uint64_t probe_id);
-    bool                  run_probes(const PacketPtr& packet);
+    CallbackReturnState   run_probes(const PacketPtr& packet);
 
  protected:
     std::string    _name;

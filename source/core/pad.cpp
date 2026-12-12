@@ -25,22 +25,23 @@ void Pad::remove_probe(uint64_t probe_id) {
                   _probes.end());
 }
 
-bool Pad::run_probes(const PacketPtr& packet) {
+Pad::CallbackReturnState Pad::run_probes(const PacketPtr& packet) {
     std::vector<ProbeEntry> snapshot;
     {
         std::lock_guard<std::mutex> lock(_probe_mutex);
-        if (_probes.empty()) return true;
+        if (_probes.empty()) return CallbackReturnState::Continue;
         snapshot = _probes;
     }
 
     for (const auto& entry : snapshot) {
-        if (!entry.cb(packet)) return false;
+        CallbackReturnState result = entry.cb(packet);
+        if (result != CallbackReturnState::Continue) return result;
     }
-    return true;
+    return CallbackReturnState::Continue;
 }
 
 void SinkPad::receive(const PacketPtr& packet) {
-    if (!packet || !run_probes(packet)) return;
+    if (!packet || (run_probes(packet) == CallbackReturnState::DropData)) return;
     if (_chain_cb) {
         _chain_cb(packet);
     }
@@ -55,7 +56,7 @@ bool SrcPad::link(const std::shared_ptr<SinkPad>& sink) {
 }
 
 void SrcPad::push(const PacketPtr& packet) {
-    if (!packet || !run_probes(packet)) return;
+    if (!packet || (run_probes(packet) == CallbackReturnState::DropData)) return;
     if (auto peer = _peer.lock()) {
         peer->receive(packet);
     }

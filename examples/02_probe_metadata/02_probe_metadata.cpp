@@ -23,7 +23,7 @@ int main() {
 
     std::string err;
     auto        pipeline = solis::Pipeline::parse_launch(
-        "timer-src name=src interval_ms=300 message=SensorTick ! queue ! identity name=proc ! console-sink name=sink",
+        "timer-src name=src interval_ms=700 message=SensorTick ! queue ! identity name=proc ! console-sink name=sink",
         &err);
 
     if (!pipeline) {
@@ -45,8 +45,8 @@ int main() {
                 TelemetryMeta{current_seq, 42.5 + static_cast<double>(current_seq), (current_seq % 2 == 0)});
 
             pkt->set_meta("telemetry", meta);
-            std::cout << "[Src Probe] Attached seq=" << current_seq << "\n";
-            return true;
+            std::cout << "\n[Src Probe] Attached seq=" << current_seq << "\n";
+            return solis::Pad::CallbackReturnState::Continue;
         });
     }
 
@@ -58,17 +58,17 @@ int main() {
                           << " priority=" << (meta->is_priority ? "YES" : "NO") << "\n";
 
                 if (!meta->is_priority) {
-                    std::cout << "[Sink Probe] Dropping non-priority packet seq=" << meta->seq << "\n";
-                    return false;
+                    std::cout << "\t\t\t[Sink Probe] Dropping non-priority packet seq=" << meta->seq << "\n";
+                    return solis::Pad::CallbackReturnState::DropData;
                 }
             }
-            return true;
+            return solis::Pad::CallbackReturnState::Continue;
         });
     }
 
     // Start pipeline
     pipeline->set_state(solis::State::SOLIS_PLAYING);
-    std::this_thread::sleep_for(std::chrono::seconds(3));
+    std::this_thread::sleep_for(std::chrono::seconds(5));
 
     // Optional: Remove probe cleanly before stopping
     if (src && src->get_src_pad() && src_probe_id != 0) {
