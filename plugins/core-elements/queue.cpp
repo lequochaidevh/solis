@@ -130,7 +130,7 @@ class Queue : public solis::Element {
             }
         }
 
-        _queue.push_back(pkt);
+        _queue.push_back(pkt);  // Increase ref-count of pkt
         _cv_not_empty.notify_one();
     }
 

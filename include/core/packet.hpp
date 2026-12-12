@@ -76,8 +76,22 @@ class Packet {
     // Safe mutable payload access (automatically clones Packet wrapper if shared)
     template <typename T>
     static std::shared_ptr<T> get_writable(std::shared_ptr<Packet>& pkt) {
-        make_writable(pkt);
-        return pkt ? std::static_pointer_cast<T>(pkt->_data) : nullptr;
+        if (!pkt || !pkt->_data) return nullptr;
+
+        // Clone Packet wrapper if multiple PacketPtrs share the wrapper
+        if (pkt.use_count() > 1) {
+            pkt = pkt->shallow_clone();  // Increase ref-count of pkt->data
+        }
+
+        // Clone underlying payload T if multiple Packet wrappers share the same _data!
+        if (pkt->_data.use_count() > 1) {
+            auto src_ptr = std::static_pointer_cast<const T>(pkt->_data);
+            auto copy    = std::make_shared<T>(*src_ptr);
+            pkt->_data   = std::static_pointer_cast<void>(copy);
+            return copy;
+        }
+
+        return std::static_pointer_cast<T>(pkt->_data);
     }
 
     // --- Read-Only Core Accessors ---
