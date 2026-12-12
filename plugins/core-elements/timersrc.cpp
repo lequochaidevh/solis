@@ -27,9 +27,8 @@ class TimerSrc : public solis::Element {
             _worker  = std::thread([this]() {
                 uint64_t seq = 0;
                 while (_running) {
-                    auto payload    = std::make_shared<std::string>(_message + " #" + std::to_string(seq++));
-                    auto pkt        = solis::Packet::make(payload, "text/plain");
-                    pkt->size_bytes = payload->size();
+                    auto payload = std::make_shared<std::string>(_message + " #" + std::to_string(seq++));
+                    auto pkt     = solis::Packet::make(payload, "text/plain");
                     get_src_pad("src")->push(pkt);
                     std::this_thread::sleep_for(std::chrono::milliseconds(_interval_ms));
                 }
@@ -48,4 +47,4 @@ class TimerSrc : public solis::Element {
     std::thread       _worker;
 };
 
-SOLIS_DEFINE_PLUGIN(TimerSrc, "timer-src", "0.0.1", "Periodic text packet generator", "SOLIS Team")
+SOLIS_DEFINE_PLUGIN(TimerSrc, "timersrc", "0.0.1", "Periodic text packet generator", "SOLIS Team")

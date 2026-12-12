@@ -1,9 +1,9 @@
 #include "plugin/plugin_abi.hpp"
 #include <string>
 
-class TaggerElement : public solis::Element {
+class TextAffixElement : public solis::Element {
  public:
-    explicit TaggerElement(std::string name) : Element(std::move(name)) {
+    explicit TextAffixElement(std::string name) : Element(std::move(name)) {
         auto src = std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("any"), this);
         add_src_pad(src);
 
@@ -18,12 +18,12 @@ class TaggerElement : public solis::Element {
 
                 // 2. Attach prefix metadata if configured
                 if (!_prefix.empty()) {
-                    out_pkt->append_meta<std::string>("prefix", std::make_shared<std::string>(_prefix));
+                    out_pkt->append_meta<std::string>(std::make_shared<std::string>(_prefix), "prefix");
                 }
 
                 // 3. Attach suffix metadata if configured
                 if (!_suffix.empty()) {
-                    out_pkt->append_meta<std::string>("suffix", std::make_shared<std::string>(_suffix));
+                    out_pkt->append_meta<std::string>(std::make_shared<std::string>(_suffix), "suffix");
                 }
 
                 src->push(out_pkt);
@@ -44,5 +44,5 @@ class TaggerElement : public solis::Element {
     std::string _suffix{" [TAGGED]"};
 };
 
-SOLIS_DEFINE_PLUGIN(TaggerElement, "tagger", "0.0.1", "Attaches zero-copy prefix and suffix slices to packets",
+SOLIS_DEFINE_PLUGIN(TextAffixElement, "textaffix", "0.0.1", "Attaches zero-copy prefix and suffix slices to packets",
                     "SOLIS Team")

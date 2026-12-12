@@ -58,7 +58,7 @@ solis/
 ├── tools/
 │   ├── solis-launch/           # CLI pipeline parser & runner
 │   └── solis-inspect/          # CLI plugin registry inspector
-├── plugins/                    # Official built-in plugins (.so / .dll)
+├── plugins/                    # Official built-in plugins (.so)
 │   ├── core-elements/          # queue, tee, identity, type-router
 │   └── io-net/                 # file, tcp, udp sources and sinks
 ├── examples/                   # Sample C++ applications & custom plugin templates

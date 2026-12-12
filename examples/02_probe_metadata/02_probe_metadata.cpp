@@ -44,7 +44,7 @@ int main() {
             auto     meta        = std::make_shared<TelemetryMeta>(
                 TelemetryMeta{current_seq, 42.5 + static_cast<double>(current_seq), (current_seq % 2 == 0)});
 
-            pkt->set_meta("telemetry", meta);
+            pkt->set_meta(meta);
             std::cout << "\n[Src Probe] Attached seq=" << current_seq << "\n";
             return solis::Pad::CallbackReturnState::Continue;
         });
@@ -53,7 +53,7 @@ int main() {
     // 2. Attach a probe on the sink's SinkPad to read metadata (and optionally filter packets)
     if (sink && sink->get_sink_pad()) {
         sink->get_sink_pad()->add_probe([](const solis::PacketPtr& pkt) {
-            if (auto meta = pkt->get_meta<TelemetryMeta>("telemetry")) {
+            if (auto meta = pkt->get_meta<TelemetryMeta>()) {
                 std::cout << "[Sink Probe] seq=" << meta->seq << " temp=" << meta->cpu_temp_c << "C"
                           << " priority=" << (meta->is_priority ? "YES" : "NO") << "\n";
 

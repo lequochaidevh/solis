@@ -9,7 +9,7 @@ class IdentityElement : public solis::Element {
 
         auto sink = std::make_shared<solis::SinkPad>(
             "sink", solis::TypeDescriptor("any"), this, [this, src](const solis::PacketPtr& pkt) {
-                std::cout << "[" << _name << "] Forwarded type=" << pkt->type.name << " size=" << pkt->size_bytes
+                std::cout << "[" << _name << "] Forwarded type=" << pkt->type().name << " size=" << pkt->size_bytes()
                           << "B\n";
                 src->push(pkt);
             });

@@ -285,7 +285,7 @@ class RouterElement : public solis::Element {
         {
             std::lock_guard<std::mutex> lock(_route_mutex);
             for (const auto& [expected_type, out_pad] : _type_routes) {
-                if (expected_type.is_compatible_with(pkt->type) && out_pad && seen.insert(out_pad.get()).second) {
+                if (expected_type.is_compatible_with(pkt->type()) && out_pad && seen.insert(out_pad.get()).second) {
                     targets.push_back(out_pad);
                 }
             }
