@@ -11,6 +11,25 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
+# Build options for stress testing and runtime sanitizers
+option(STRESS_TEST "Build end-to-end multi-branch stress test" OFF)
+option(SOLIS_ENABLE_TSAN "Enable ThreadSanitizer (-fsanitize=thread)" OFF)
+option(SOLIS_ENABLE_ASAN "Enable AddressSanitizer + UBSan (-fsanitize=address,undefined)" OFF)
+
+if(SOLIS_ENABLE_TSAN AND SOLIS_ENABLE_ASAN)
+    message(FATAL_ERROR "Cannot enable both TSan and ASan at the same time.")
+endif()
+
+if(SOLIS_ENABLE_TSAN)
+    add_compile_options(-fsanitize=thread -g -O1 -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=thread)
+endif()
+
+if(SOLIS_ENABLE_ASAN)
+    add_compile_options(-fsanitize=address,undefined -g -O1 -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
 find_package(Threads REQUIRED)
 
 # Core library: libsolis
@@ -60,4 +79,10 @@ endif()
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/examples/CMakeLists.txt)
     # enable_testing()
     add_subdirectory(examples)
+endif()
+
+# Conditionally include the stress test suite after the core library target is defined
+if(STRESS_TEST)
+    message(STATUS "Building SOLIS stress test suite")
+    add_subdirectory(tests/leaking)
 endif()
