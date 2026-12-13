@@ -26,6 +26,13 @@ class Pipeline : public Element {
     std::shared_ptr<Element>         get_element_by_name(const std::string& name) const;
     BusPtr                           get_bus() const noexcept;
 
+    // RO Helper - Only support static pipeline initialization
+    template <typename Func>
+    void for_each_element(Func&& fn) const {
+        std::lock_guard<std::mutex> lock(_mutex);
+        for (const auto& elem : _elements) fn(elem);
+    }
+
  protected:
     bool on_state_change(State old_s, State new_s) override;
 
@@ -41,6 +48,7 @@ class Pipeline : public Element {
         size_t      dst_idx{0};
         std::string dst_pad;  // Empty means default request_sink_pad("sink")
     };
+    mutable std::mutex                    _mutex;
     std::vector<std::shared_ptr<Element>> _elements;
     BusPtr                                _pipeline_bus;
 };

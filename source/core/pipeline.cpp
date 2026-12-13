@@ -142,11 +142,13 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
 
 void Pipeline::add_element(const std::shared_ptr<Element>& elem) {
     if (!elem) return;
+    std::lock_guard<std::mutex> lock(_mutex);
     elem->set_bus(_pipeline_bus);  // Automatically connects plugin to Pipeline's Bus
     _elements.push_back(elem);
 }
 
 std::shared_ptr<Element> Pipeline::get_element_by_name(const std::string& name) const {
+    std::lock_guard<std::mutex> lock(_mutex);
     for (const auto& elem : _elements) {
         if (elem->name() == name) {
             return elem;

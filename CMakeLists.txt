@@ -24,7 +24,7 @@ target_include_directories(solis
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/core>
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/data_type>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/data-types>
         $<INSTALL_INTERFACE:include>
 )
 

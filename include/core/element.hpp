@@ -25,6 +25,19 @@ class Element {
     void                             set_bus(const BusPtr& bus);
     void post_message(MessageType type, const std::string& text, const std::string& debug = "", int code = 0);
 
+    template <typename Func>
+    void for_each_src_pad(Func&& fn) const {
+        for (const auto& [name, pad] : _src_pads) fn(pad);
+    }
+
+    template <typename Func>
+    void for_each_sink_pad(Func&& fn) const {
+        for (const auto& [name, pad] : _sink_pads) fn(pad);
+    }
+
+    bool has_src_pads() const noexcept { return !_src_pads.empty(); }
+    bool has_sink_pads() const noexcept { return !_sink_pads.empty(); }
+
  protected:
     void add_src_pad(std::shared_ptr<SrcPad> pad);
     void add_sink_pad(std::shared_ptr<SinkPad> pad);

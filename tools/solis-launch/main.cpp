@@ -1,5 +1,6 @@
 #include "pipeline.hpp"
 #include "bus.hpp"
+#include "stats_probe.hpp"
 #include <iostream>
 #include <vector>
 #include <unordered_map>
@@ -23,12 +24,42 @@ int main(int argc, char** argv) {
     solis::PluginManager::instance().load_default_paths();
 
     // Forward CLI arguments directly to Pipeline::parse_tokens
-    std::vector<std::string> tokens(argv + 1, argv + argc);
-    std::string              err;
-    auto                     pipeline = solis::Pipeline::parse_tokens(tokens, &err);
+    bool                     enable_stats      = false;
+    int                      stats_interval_ms = 1000;
+    std::vector<std::string> pipeline_tokens;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--stats") {
+            enable_stats = true;
+        } else if (arg.rfind("--stats=", 0) == 0) {
+            enable_stats = true;
+            try {
+                stats_interval_ms = std::stoi(arg.substr(8));
+            } catch (...) {
+            }
+        } else {
+            pipeline_tokens.push_back(std::move(arg));
+        }
+    }
+    std::string err;
+
+    auto pipeline = solis::Pipeline::parse_tokens(pipeline_tokens, &err);
     if (!pipeline) {
         std::cerr << "Pipeline error: " << err << "\n";
         return 1;
+    }
+
+    std::vector<std::unique_ptr<solis::StatsProbeHandle>> stat_probes;
+    if (enable_stats) {
+        pipeline->for_each_element([&](const auto& elem) {
+            if (!elem->has_src_pads()) {
+                elem->for_each_sink_pad([&](const auto& sink_pad) {
+                    stat_probes.push_back(
+                        solis::attach_stats_probe(sink_pad, elem->name() + ":" + sink_pad->name(), stats_interval_ms));
+                });
+            }
+        });
     }
 
     // Start pipeline execution
