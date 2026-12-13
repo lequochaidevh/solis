@@ -1,4 +1,5 @@
 #pragma once
+#include "dynamic_bytes.hpp"
 
 #include <chrono>
 #include <cstdint>

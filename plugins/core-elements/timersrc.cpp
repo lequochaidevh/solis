@@ -22,6 +22,7 @@ class TimerSrc : public solis::Element {
     }
 
     bool on_state_change(solis::State old_s, solis::State new_s) override {
+        (void)old_s;
         if (new_s == solis::State::SOLIS_PLAYING && !_running) {
             _running = true;
             _worker  = std::thread([this]() {

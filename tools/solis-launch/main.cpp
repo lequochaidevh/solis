@@ -32,6 +32,13 @@ int main(int argc, char** argv) {
     }
 
     // Start pipeline execution
+    std::cout << "Setting pipeline to READY... \n";
+    if (!pipeline->set_state(solis::State::SOLIS_READY)) {
+        std::cerr << "Failed to set pipeline state to READY\n";
+        return 1;
+    }
+
+    // Start pipeline execution
     std::cout << "Setting pipeline to PLAYING... (Press Ctrl+C to stop)\n";
     if (!pipeline->set_state(solis::State::SOLIS_PLAYING)) {
         std::cerr << "Failed to set pipeline state to PLAYING\n";
