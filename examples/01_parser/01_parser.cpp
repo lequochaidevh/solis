@@ -1,4 +1,4 @@
-#include "core/pipeline.hpp"
+#include "pipeline.hpp"
 #include "../print_color.hpp"
 #include <thread>
 

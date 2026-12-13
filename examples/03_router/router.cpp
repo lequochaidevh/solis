@@ -1,5 +1,5 @@
-#include "core/pipeline.hpp"
-#include "core/plugin_manager.hpp"
+#include "pipeline.hpp"
+#include "plugin_manager.hpp"
 #include "../print_color.hpp"
 
 #include <chrono>
@@ -37,10 +37,19 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    if (auto msg = pipeline->get_bus()->timed_pop(std::chrono::seconds(1),
-                                                  solis::MessageType::ERROR | solis::MessageType::EOS)) {
-        std::cerr << "[BUS] " << msg->source_name << ": " << msg->text << "\n";
-    }
+    auto bus = pipeline->get_bus();
+
+    // Push Watch: prints log immediately on the posting thread with zero queue latency
+    auto watch_id = bus->add_watch(
+        [](const solis::MessagePtr& msg) -> bool {
+            if (!msg) return true;
+            solis::LogConfig::instance().print_bus_message(*msg);
+            if (msg->type == solis::MessageType::ERROR || msg->type == solis::MessageType::EOS) {
+                return false;  // Unregister watch once terminal ERROR/EOS is received
+            }
+            return true;  // Keep watch active
+        },
+        solis::MessageType::ANY);
 
     EXAMPLE_LOG("Starting pipeline...");
     pipeline->set_state(solis::State::SOLIS_PLAYING);

@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include <mutex>
 
 class Router : public solis::Element {
  public:
@@ -22,7 +23,7 @@ class Router : public solis::Element {
     // Allocate a new input pad for each upstream link (sink_0, sink_1, ...)
     std::shared_ptr<solis::SinkPad> request_sink_pad(const std::string& name_prefix = "sink") override {
         if (name_prefix != "sink") {
-            std::lock_guard<std::mutex> lock(_route_mutex);
+            std::unique_lock<std::mutex> lock(_route_mutex);
             if (auto it = _sink_pads.find(name_prefix); it != _sink_pads.end()) {
                 return it->second;
             }
@@ -33,7 +34,7 @@ class Router : public solis::Element {
 
     // Allocate an output pad by name ("src_0", "default") or directly by type ("compo.module0")
     std::shared_ptr<solis::SrcPad> request_src_pad(const std::string& name_prefix = "src") override {
-        std::lock_guard<std::mutex> lock(_route_mutex);
+        std::unique_lock<std::mutex> lock(_route_mutex);
 
         std::string pad_name = name_prefix;
         std::string target_type;
@@ -170,10 +171,10 @@ class Router : public solis::Element {
     }
 
     std::shared_ptr<solis::SinkPad> create_new_sink_pad() {
-        std::lock_guard<std::mutex> lock(_route_mutex);
-        uint32_t                    idx      = _sink_counter++;
-        std::string                 pad_name = "sink_" + std::to_string(idx);
-        auto                        sink     = create_named_sink_pad_locked(pad_name);
+        std::unique_lock<std::mutex> lock(_route_mutex);
+        uint32_t                     idx      = _sink_counter++;
+        std::string                  pad_name = "sink_" + std::to_string(idx);
+        auto                         sink     = create_named_sink_pad_locked(pad_name);
         if (idx == 0) {
             _sink_pads["sink"] = sink;
         }
@@ -196,7 +197,7 @@ class Router : public solis::Element {
         }
 
         {
-            std::lock_guard<std::mutex> lock(_route_mutex);
+            std::unique_lock<std::mutex> lock(_route_mutex);
             _type_routes.clear();
             _named_groups.clear();
         }
@@ -218,7 +219,7 @@ class Router : public solis::Element {
     //   1) Group definition: "@group = compo.{m0,m{1,2}}"
     //   2) Route mapping:    "@group | telemetry.* : src_{0,1}"
     void parse_statements(const std::string& raw_input, bool clear_existing) {
-        std::lock_guard<std::mutex> lock(_route_mutex);
+        std::unique_lock<std::mutex> lock(_route_mutex);
         if (clear_existing) {
             _type_routes.clear();
             _named_groups.clear();
@@ -278,34 +279,70 @@ class Router : public solis::Element {
             return;
         }
 
-        std::vector<std::shared_ptr<solis::SrcPad>> targets;
-        std::unordered_set<solis::SrcPad*>          seen;
-        std::shared_ptr<solis::SrcPad>              fallback;
+        const uint64_t type_id = pkt->type().id;
 
+        // 1. FAST PATH: Concurrent read lock + O(1) hash lookup by FNV-1a type_id
         {
-            std::lock_guard<std::mutex> lock(_route_mutex);
-            for (const auto& [expected_type, out_pad] : _type_routes) {
-                if (expected_type.is_compatible_with(pkt->type()) && out_pad && seen.insert(out_pad.get()).second) {
-                    targets.push_back(out_pad);
+            std::unique_lock<std::mutex> read_lock(_route_mutex);
+            auto                         cache_it = _route_cache.find(type_id);
+            if (cache_it != _route_cache.end()) {
+                // Zero heap allocation, zero string matching, zero atomic ref-count
+                for (solis::SrcPad* pad : cache_it->second) {
+                    pad->push(pkt);
                 }
+                return;
             }
-            fallback = _default_pad;
         }
 
-        // Forward packet to all matched output pads (zero-copy)
-        if (!targets.empty()) {
-            for (auto& pad : targets) {
-                pad->push(pkt);
+        // 2. SLOW PATH (Cache Miss - runs only ONCE per unique topic type)
+        std::vector<solis::SrcPad*> resolved_pads;
+
+        bool just_cached = false;
+        {
+            std::unique_lock<std::mutex> write_lock(_route_mutex);
+
+            // Double-check in case another thread populated this type_id while waiting
+            auto cache_it = _route_cache.find(type_id);
+            if (cache_it != _route_cache.end()) {
+                resolved_pads = cache_it->second;
+            } else {
+                std::unordered_set<solis::SrcPad*> seen;
+                for (const auto& [expected_type, out_pad] : _type_routes) {
+                    if (expected_type.is_compatible_with(pkt->type()) && out_pad && seen.insert(out_pad.get()).second) {
+                        resolved_pads.push_back(out_pad.get());
+                    }
+                }
+
+                if (resolved_pads.empty() && _default_pad) {
+                    resolved_pads.push_back(_default_pad.get());
+                }
+
+                _route_cache.emplace(type_id, resolved_pads);
+                just_cached = true;
             }
-        } else if (fallback) {
-            fallback->push(pkt);
+        }
+
+        if (just_cached) {
+            post_message(solis::MessageType::INFO, "Cached route for type='" + pkt->type().name + "' -> " +
+                                                       std::to_string(resolved_pads.size()) + " pad(s)");
+        }
+
+        // Forward packet outside write lock
+        for (solis::SrcPad* pad : resolved_pads) {
+            pad->push(pkt);
         }
     }
 
-    std::mutex                                                                    _route_mutex;
+    void invalidate_route_cache() {
+        std::unique_lock<std::mutex> lock(_route_mutex);
+        _route_cache.clear();
+    }
+
     uint32_t                                                                      _sink_counter{0};
     uint32_t                                                                      _src_counter{0};
     std::unordered_map<std::string, std::vector<std::string>>                     _named_groups;
+    std::mutex                                                                    _route_mutex;
+    std::unordered_map<uint64_t, std::vector<solis::SrcPad*>>                     _route_cache;
     std::vector<std::pair<solis::TypeDescriptor, std::shared_ptr<solis::SrcPad>>> _type_routes;
     std::shared_ptr<solis::SrcPad>                                                _default_pad;
 };

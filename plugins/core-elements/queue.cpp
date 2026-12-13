@@ -1,5 +1,5 @@
-#include "core/element.hpp"
-#include "core/pad.hpp"
+#include "element.hpp"
+#include "pad.hpp"
 #include "plugin/plugin_abi.hpp"
 
 #include <atomic>

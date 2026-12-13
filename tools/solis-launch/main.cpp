@@ -13,32 +13,6 @@ void              handle_sigint(int) { g_quit = true; }
 
 using namespace solis;
 
-void print_bus_message(const solis::Message& msg) {
-    using solis::LogConfig;
-    using solis::LogLevel;
-    using solis::MessageType;
-
-    const auto& cfg = LogConfig::instance();
-    const auto& c   = cfg.colors();
-
-    if (msg.type == MessageType::ERROR) {
-        std::cerr << c.bold << c.red << "[ERROR]" << c.reset << " " << c.dim << "[" << msg.source_name << "]" << c.reset
-                  << " " << msg.text << "\n";
-        if (!msg.debug_info.empty()) {
-            std::cerr << "        " << c.dim << "Debug: " << msg.debug_info << c.reset << "\n";
-        }
-    } else if (msg.type == MessageType::EOS) {
-        std::cout << c.bold << c.magenta << "[EOS]  " << c.reset << " " << c.dim << "[" << msg.source_name << "]"
-                  << c.reset << " " << c.green << "Stream finished" << c.reset << "\n";
-    } else if (msg.type == MessageType::WARNING && cfg.level() >= LogLevel::WARN) {
-        std::cerr << c.bold << c.yellow << "[WARN] " << c.reset << " " << c.dim << "[" << msg.source_name << "]"
-                  << c.reset << " " << msg.text << "\n";
-    } else if (msg.type == MessageType::INFO && cfg.level() >= LogLevel::INFO) {
-        std::cout << c.bold << c.cyan << "[INFO] " << c.reset << " " << c.dim << "[" << msg.source_name << "]"
-                  << c.reset << " " << msg.text << "\n";
-    }
-}
-
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::cerr << "Usage: solis-launch <elem1 [k=v ...]> ! <elem2> ...\n";
@@ -70,7 +44,7 @@ int main(int argc, char** argv) {
     auto watch_id = bus->add_watch(
         [](const solis::MessagePtr& msg) -> bool {
             if (!msg) return true;
-            print_bus_message(*msg);
+            LogConfig::instance().print_bus_message(*msg);
             if (msg->type == solis::MessageType::ERROR || msg->type == solis::MessageType::EOS) {
                 g_quit = true;
                 return false;  // Unregister watch once terminal ERROR/EOS is received

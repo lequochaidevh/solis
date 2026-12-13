@@ -1,5 +1,5 @@
-#include "core/pipeline.hpp"
-#include "core/plugin_manager.hpp"
+#include "pipeline.hpp"
+#include "plugin_manager.hpp"
 #include "../print_color.hpp"
 
 #include <atomic>

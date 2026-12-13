@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <string>
 #include <unistd.h>
+#include <iostream>
 
 namespace solis {
 
@@ -41,6 +42,32 @@ class LogConfig {
         if (val == "2" || val == "info") return LogLevel::INFO;
         if (val == "1" || val == "warn" || val == "warning") return LogLevel::WARN;
         return LogLevel::ERROR;
+    }
+
+    static void print_bus_message(const solis::Message& msg) {
+        using solis::LogConfig;
+        using solis::LogLevel;
+        using solis::MessageType;
+
+        const auto& cfg = LogConfig::instance();
+        const auto& c   = cfg.colors();
+
+        if (msg.type == MessageType::ERROR) {
+            std::cerr << c.bold << c.red << "[ERROR]" << c.reset << " " << c.dim << "[" << msg.source_name << "]"
+                      << c.reset << " " << msg.text << "\n";
+            if (!msg.debug_info.empty()) {
+                std::cerr << "        " << c.dim << "Debug: " << msg.debug_info << c.reset << "\n";
+            }
+        } else if (msg.type == MessageType::EOS) {
+            std::cout << c.bold << c.magenta << "[EOS]  " << c.reset << " " << c.dim << "[" << msg.source_name << "]"
+                      << c.reset << " " << c.green << "Stream finished" << c.reset << "\n";
+        } else if (msg.type == MessageType::WARNING && cfg.level() >= LogLevel::WARN) {
+            std::cerr << c.bold << c.yellow << "[WARN] " << c.reset << " " << c.dim << "[" << msg.source_name << "]"
+                      << c.reset << " " << msg.text << "\n";
+        } else if (msg.type == MessageType::INFO && cfg.level() >= LogLevel::INFO) {
+            std::cout << c.bold << c.cyan << "[INFO] " << c.reset << " " << c.dim << "[" << msg.source_name << "]"
+                      << c.reset << " " << msg.text << "\n";
+        }
     }
 
  private:

@@ -1,4 +1,4 @@
-#include "core/pipeline.hpp"
+#include "pipeline.hpp"
 
 namespace solis {
 std::shared_ptr<Pipeline> solis::Pipeline::parse_launch(const std::string& pipeline_desc, std::string* error_msg) {

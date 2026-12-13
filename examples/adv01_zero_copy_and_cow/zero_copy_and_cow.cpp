@@ -1,4 +1,4 @@
-#include "core/solis.hpp"
+#include "solis.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -257,6 +257,7 @@ int main() {
     auto watch_id = bus->add_watch(
         [](const solis::MessagePtr& msg) -> bool {
             if (!msg) return true;
+            solis::LogConfig::instance().print_bus_message(*msg);
             if (msg->type == solis::MessageType::ERROR || msg->type == solis::MessageType::EOS) {
                 g_quit = true;
                 return false;  // Unregister watch once terminal ERROR/EOS is received

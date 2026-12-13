@@ -1,6 +1,6 @@
 // g++ -std=c++17 -pthread hello_solis.cpp -I../../include -o build/hello_solis && ./build/hello_solis
 
-#include "core/element.hpp"
+#include "element.hpp"
 #include <iostream>
 #include <thread>
 #include <atomic>

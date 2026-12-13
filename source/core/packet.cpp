@@ -1,4 +1,4 @@
-#include "core/packet.hpp"
+#include "packet.hpp"
 
 namespace solis {
 
@@ -10,10 +10,10 @@ bool TypeDescriptor::is_compatible_with(const TypeDescriptor& other) const {
         return true;
     }
 
-    auto match_prefix = [](const std::string& pattern, const std::string& target) {
-        if (pattern.size() > 2 && pattern.compare(pattern.size() - 2, 2, ".*") == 0) {
-            std::string_view prefix(pattern.data(), pattern.size() - 1);
-            return target.compare(0, prefix.size(), prefix) == 0;
+    auto match_prefix = [](std::string_view pattern, std::string_view target) noexcept {
+        if (pattern.size() > 2 && pattern.substr(pattern.size() - 2) == ".*") {
+            std::string_view prefix = pattern.substr(0, pattern.size() - 1);
+            return target.size() >= prefix.size() && target.substr(0, prefix.size()) == prefix;
         }
         return false;
     };

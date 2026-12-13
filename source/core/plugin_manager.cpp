@@ -1,4 +1,4 @@
-#include "core/plugin_manager.hpp"
+#include "plugin_manager.hpp"
 
 namespace solis {
 
