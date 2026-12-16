@@ -119,7 +119,7 @@ class ConsoleSink : public Element {
     size_t      _max_bytes;
 };
 
-SOLIS_DEFINE_PLUGIN_WITH_PROPS(ConsoleSink, "consolesink", "0.0.1",
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(ConsoleSink, "consolesink", SOLIS_PLUGIN_API_VERSION_STR,
                                "Prints text, DynamicBytes, or hex payloads to stdout", "SOLIS Core Team",
                                SOLIS_PROPERTY("format", "string", "auto", "Output format: auto | text | hex"),
                                SOLIS_PROPERTY("max-bytes", "int", "256", "Max bytes to print per packet"))

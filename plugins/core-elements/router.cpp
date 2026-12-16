@@ -348,8 +348,8 @@ class Router : public solis::Element {
 };
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(
-    Router, "router", "0.0.1", "Many-to-many topic router with hierarchical wildcard rules and @group aliases",
-    "SOLIS Core Team",
+    Router, "router", SOLIS_PLUGIN_API_VERSION_STR,
+    "Many-to-many topic router with hierarchical wildcard rules and @group aliases", "SOLIS Core Team",
     SOLIS_PROPERTY("routes", "string", "\"\"",
                    "Inline routing DSL rules (e.g., \"compo.{module0,module1} -> src_0; * -> default\")"),
     SOLIS_PROPERTY("config", "string", "\"\"", "Filesystem path to an external routing configuration file"))

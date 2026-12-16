@@ -28,7 +28,7 @@ class Identity : public solis::Element {
     bool _silent{true};
 };
 
-SOLIS_DEFINE_PLUGIN_WITH_PROPS(Identity, "identity", "0.0.1",
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(Identity, "identity", SOLIS_PLUGIN_API_VERSION_STR,
                                "Pass-through element for debugging and latency inspection", "SOLIS Core Team",
                                SOLIS_PROPERTY("silent", "bool", "true",
                                               "Disable per-packet debug logging on pass-through"))

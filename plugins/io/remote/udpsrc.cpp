@@ -224,9 +224,11 @@ class UdpSrc : public solis::Element {
     std::thread       _rx_thread;
 };
 
-SOLIS_DEFINE_PLUGIN_WITH_PROPS(
-    UdpSrc, "udpsrc", "0.0.1", "Receives SOLIS packets over UDP and pushes zero-copy payloads downstream",
-    "SOLIS Core Team", SOLIS_PROPERTY("address", "string", "\"0.0.0.0\"", "Local IPv4 interface address to bind to"),
-    SOLIS_PROPERTY("port", "int", "5000", "Local UDP port to listen on (1-65535)"),
-    SOLIS_PROPERTY("reuse-addr", "bool", "true", "Enable SO_REUSEADDR and SO_REUSEPORT"),
-    SOLIS_PROPERTY("rcvbuf-size", "int", "2097152", "Socket SO_RCVBUF size in bytes"))
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(UdpSrc, "udpsrc", SOLIS_PLUGIN_API_VERSION_STR,
+                               "Receives SOLIS packets over UDP and pushes zero-copy payloads downstream",
+                               "SOLIS Core Team",
+                               SOLIS_PROPERTY("address", "string", "\"0.0.0.0\"",
+                                              "Local IPv4 interface address to bind to"),
+                               SOLIS_PROPERTY("port", "int", "5000", "Local UDP port to listen on (1-65535)"),
+                               SOLIS_PROPERTY("reuse-addr", "bool", "true", "Enable SO_REUSEADDR and SO_REUSEPORT"),
+                               SOLIS_PROPERTY("rcvbuf-size", "int", "2097152", "Socket SO_RCVBUF size in bytes"))

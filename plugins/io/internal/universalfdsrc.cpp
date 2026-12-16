@@ -125,7 +125,7 @@ class UniversalFdSrc : public solis::Element {
 };
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(
-    UniversalFdSrc, "universalfdsrc", "0.0.1",
+    UniversalFdSrc, "universalfdsrc", SOLIS_PLUGIN_API_VERSION_STR,
     "Universal source opening any filesystem or device path into an OS file descriptor (SharedFd)", "SOLIS Core Team",
     SOLIS_PROPERTY("location", "string", "\"\"", "File or device path to open"),
     SOLIS_PROPERTY("mode", "string", "\"ro\"", "Open flags mode: ro (O_RDONLY), rw (O_RDWR), wo (O_WRONLY)"),

@@ -192,7 +192,7 @@ class UdpSink : public solis::Element {
     int         _sock_fd{-1};
 };
 
-SOLIS_DEFINE_PLUGIN_WITH_PROPS(UdpSink, "udpsink", "0.0.1",
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(UdpSink, "udpsink", SOLIS_PLUGIN_API_VERSION_STR,
                                "Sends SOLIS packets over UDP using zero-copy scatter-gather framing", "SOLIS Core Team",
                                SOLIS_PROPERTY("host", "string", "\"127.0.0.1\"",
                                               "Destination IPv4 address or hostname"),

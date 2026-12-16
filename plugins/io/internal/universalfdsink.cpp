@@ -72,7 +72,7 @@ class UniversalFdSink : public solis::Element {
 };
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(
-    UniversalFdSink, "universalfdsink", "0.0.1",
+    UniversalFdSink, "universalfdsink", SOLIS_PLUGIN_API_VERSION_STR,
     "Universal sink reading data from incoming SharedFd packets via pread() to stdout or location", "SOLIS Core Team",
     SOLIS_PROPERTY("location", "string", "\"\"", "Destination file path (prints to stdout if empty)"),
     SOLIS_PROPERTY("max-bytes", "int", "4096", "Maximum bytes to read per FD"))

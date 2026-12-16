@@ -30,4 +30,5 @@ class Tee : public solis::Element {
     std::vector<std::shared_ptr<solis::SrcPad>> _branches;
 };
 
-SOLIS_DEFINE_PLUGIN(Tee, "tee", "0.0.1", "Splits incoming stream into multiple zero-copy branches", "SOLIS Core Team")
+SOLIS_DEFINE_PLUGIN(Tee, "tee", SOLIS_PLUGIN_API_VERSION_STR, "Splits incoming stream into multiple zero-copy branches",
+                    "SOLIS Core Team")

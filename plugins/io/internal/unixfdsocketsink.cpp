@@ -164,6 +164,6 @@ class UnixFdSocketSink : public solis::Element {
 };
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(
-    UnixFdSocketSink, "unixfdsocketsink", "0.0.1",
+    UnixFdSocketSink, "unixfdsocketsink", SOLIS_PLUGIN_API_VERSION_STR,
     "Passes OS file descriptors (DMA-BUF, file, socket) over Unix Domain Socket via SCM_RIGHTS", "SOLIS Core Team",
     SOLIS_PROPERTY("socket-path", "string", "\"/tmp/solis_unixfd.sock\"", "Unix domain socket path"))

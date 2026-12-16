@@ -161,6 +161,6 @@ class UnixFdSocketSrc : public solis::Element {
 };
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(
-    UnixFdSocketSrc, "unixfdsocketsrc", "0.0.1",
+    UnixFdSocketSrc, "unixfdsocketsrc", SOLIS_PLUGIN_API_VERSION_STR,
     "Receives OS file descriptors via Unix Domain Socket (SCM_RIGHTS) as RAII SharedFd packets", "SOLIS Core Team",
     SOLIS_PROPERTY("socket-path", "string", "\"/tmp/solis_unixfd.sock\"", "Unix domain socket path"))

@@ -145,7 +145,7 @@ class Queue : public solis::Element {
 };
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(
-    Queue, "queue", "0.0.1", "Thread-decoupling bounded packet queue", "SOLIS Core Team",
+    Queue, "queue", SOLIS_PLUGIN_API_VERSION_STR, "Thread-decoupling bounded packet queue", "SOLIS Core Team",
     SOLIS_PROPERTY("max_size", "uint64", "1024", "Maximum number of buffered packets (0 = unbounded)"),
     SOLIS_PROPERTY("leaky", "string", "\"none\"",
                    "Behavior when full: \"none\" (block), \"upstream\" (drop newest), \"downstream\" (drop oldest)"))

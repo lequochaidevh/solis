@@ -44,7 +44,7 @@ class TextAffix : public solis::Element {
     std::string _suffix{" [TAGGED]"};
 };
 
-SOLIS_DEFINE_PLUGIN_WITH_PROPS(TextAffix, "textaffix", "0.0.1",
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(TextAffix, "textaffix", SOLIS_PLUGIN_API_VERSION_STR,
                                "Attaches zero-copy prefix and suffix metadata to packets", "SOLIS Core Team",
                                SOLIS_PROPERTY("prefix", "string", "\"\"", "Prefix string attached to packet metadata"),
                                SOLIS_PROPERTY("suffix", "string", "\"\"", "Suffix string attached to packet metadata"))
