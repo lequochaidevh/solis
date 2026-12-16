@@ -1,0 +1,6 @@
+# Load standard STM32F4 Discovery board definition and firmware
+include @scripts/single-node/stm32f4_discovery.resc
+
+# Expose sysbus.uart4 as a Linux PTY at /tmp/ttyV0
+emulation CreateUartPtyTerminal "solis_uart" "/tmp/ttyV0" true
+connector Connect sysbus.uart4 solis_uart
