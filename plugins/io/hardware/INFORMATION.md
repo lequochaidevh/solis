@@ -29,11 +29,15 @@
 
 ```sh
 # Terminal 1 - (Host) -> simulation (STM32F4_Discovery)
-./external/simulation/rennode-launch.sh uart_pty
+./external/simulation/build_elf.sh ./external/simulation/asset/duplex_fw.c
+./external/simulation/rennode-launch.sh duplex_fw
 
 # Terminal 2 - in build/ (Host)
-SOLIS_LOG_LEVEL=info ./tools/solis-launch --stats=1000   serialsrc device=/tmp/ttyV0 baudrate=115200 framing=delimiter delimiter=0x0A type=sensor.uart   ! tee name=t ! queue ! consolesink format=text
+SOLIS_LOG_LEVEL=info ./tools/solis-launch --stats=1000 serialsrc device=/tmp/ttyV0 baudrate=115200 framing=delimiter delimiter=0x0A type=sensor.uart \
+    ! tee name=t ! queue ! consolesink format=text t. ! queue \
+    ! rulemap location=./examples/temperature_control.json \
+    ! serialsink device=/tmp/ttyV0 baudrate=115200
 
-# Terminal 1
-(STM32F4_Discovery) start
+# Terminal 3 - test overhead
+(HOST) printf "SET=855\r\n" > /tmp/ttyV0
 ```

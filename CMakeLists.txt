@@ -44,6 +44,7 @@ target_include_directories(solis
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/core>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/data-types>
+        $ENV{MINOR_ROOT_PATH}/internal_root/include
         $<INSTALL_INTERFACE:include>
 )
 

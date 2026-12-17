@@ -1,0 +1,24 @@
+{
+  "default_action": "drop",
+  "default_type": "ctrl.response",
+  "mappings": {
+    "temp > 45.0": {
+      "tx_text": "CMD:FAN_ON\n",
+      "out_type": "ctrl.fan_on",
+      "mode": "until_ack",
+      "interval_ms": 1000,
+      "ack": "ACK:FAN_ON"
+    },
+    "temp < 42.0": {
+      "tx_text": "CMD:FAN_OFF\n",
+      "out_type": "ctrl.fan_off",
+      "mode": "oneshot"
+    },
+    "SET=355": {
+      "tx_text": "OK\n",
+      "out_type": "ctrl.ack",
+      "mode": "interval",
+      "interval_ms": 500
+    }
+  }
+}

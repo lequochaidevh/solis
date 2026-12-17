@@ -18,11 +18,23 @@ foreach(example_name ${EXAMPLE_DIR})
     endif()
 endforeach()
 
-set(ROUTER_CONF_SRC "${CMAKE_SOURCE_DIR}/examples/asset/router.conf")
-set(ROUTER_CONF_DST "${CMAKE_BINARY_DIR}/examples/router.conf")
+set(ASSET_SRC_DIR ${CMAKE_SOURCE_DIR}/examples/asset)
+set(ASSET_DST_DIR ${CMAKE_BINARY_DIR}/examples)
 
-add_custom_target(link_router_conf ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/examples"
-    COMMAND ${CMAKE_COMMAND} -E create_symlink "${ROUTER_CONF_SRC}" "${ROUTER_CONF_DST}"
-    COMMENT "Creating symlink for router.conf in build/examples/"
+file(GLOB ASSET_FILES CONFIGURE_DEPENDS "${ASSET_SRC_DIR}/*")
+
+set(SYMLINK_COMMANDS COMMAND ${CMAKE_COMMAND} -E make_directory ${ASSET_DST_DIR})
+
+foreach(SRC_FILE ${ASSET_FILES})
+    if(NOT IS_DIRECTORY ${SRC_FILE})
+        get_filename_component(FILE_NAME ${SRC_FILE} NAME)
+        list(APPEND SYMLINK_COMMANDS
+            COMMAND ${CMAKE_COMMAND} -E create_symlink ${SRC_FILE} ${ASSET_DST_DIR}/${FILE_NAME}
+        )
+    endif()
+endforeach()
+
+add_custom_target(link_all_assets ALL
+    ${SYMLINK_COMMANDS}
+    COMMENT "Creating symlinks for all files in examples/asset/ to build/examples/"
 )
