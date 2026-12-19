@@ -41,3 +41,35 @@ SOLIS_LOG_LEVEL=info ./tools/solis-launch --stats=1000 serialsrc device=/tmp/tty
 # Terminal 3 - test overhead
 (HOST) printf "SET=855\r\n" > /tmp/ttyV0
 ```
+
+### `i2csrc` `spisrc` test
+
+### `fields` Configuration in JSON (src)
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `name` | `string` | Identifier name of the register or data entry to read |
+| `reg` | `string` | Register address as a hex string (e.g., `"80"`). **Note:** `"00"` means write in some slaves |
+| `len` | `number` | Number of bytes to read or write |
+| `format` | `string` | Data format (e.g., `"u16"`, `"i16"`, `"f32"`) |
+
+```sh
+# Terminal 1 - (Host) -> in ${PROJECT} simulation (script)
+./examples/asset/i2c_simulation_test.sh
+
+# Terminal 2 - in ${PROJECT}/build/ (Host)
+SOLIS_LOG_LEVEL=info ./tools/solis-launch --stats=1000 \
+    i2csrc device=/dev/i2c-8 location=./examples/i2c_src.json ! \
+    rulemap location=./examples/iohw_control.json ! \
+    i2csink device=/dev/i2c-8 location=./examples/i2c_sink.json
+
+# Terminal 1 - (Host) -> in ${PROJECT} simulation (script)
+./examples/asset/spi_simulation_test.sh
+```
+
+```sh
+SOLIS_LOG_LEVEL=info ./tools/solis-launch --stats=1000 \
+    spisrc device=/dev/spidev0 location=./examples/spi_src.json ! \
+    rulemap location=./examples/iohw_control.json ! \
+    spisink device=/dev/spidev0 location=./examples/spi_sink.json
+
+```
