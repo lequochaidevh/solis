@@ -11,8 +11,7 @@ namespace solis {
 
 class I2CSink : public Element {
  public:
-    explicit I2CSink(std::string name)
-        : Element(std::move(name)), _device("/dev/i2c-1"), _addr(0x48), _default_reg(-1), _has_default_reg(false) {
+    explicit I2CSink(std::string name) : Element(std::move(name)), _device("/dev/i2c-1") {
         _sink_pad = std::make_shared<SinkPad>("sink", TypeDescriptor("any"), this,
                                               [this](const PacketPtr& pkt) { handle_packet(pkt); });
         add_sink_pad(_sink_pad);
@@ -44,7 +43,7 @@ class I2CSink : public Element {
             if (!_bus.is_open()) {
                 std::string err_msg;
                 int         err_code = 0;
-                if (!_bus.open(_device, _addr, err_msg, err_code)) {
+                if (!_bus.open(_device, err_msg, err_code)) {
                     post_message(MessageType::ERROR, "i2csink: " + err_msg, _device, err_code);
                     return false;
                 }
@@ -57,10 +56,54 @@ class I2CSink : public Element {
     }
 
  private:
+    struct RouteTarget {
+        uint16_t addr{0x48};
+        int      reg{-1};
+    };
+
+    bool parse_slave_block(const nlohmann::json& block) {
+        if (!block.is_object()) {
+            post_message(MessageType::ERROR, "i2csink: each slave entry must be a JSON object", _location, EINVAL);
+            return false;
+        }
+        if (block.contains("device")) {
+            post_message(MessageType::ERROR, "i2csink: 'device' must be configured via CLI property, not inside JSON",
+                         _location, EINVAL);
+            return false;
+        }
+
+        uint16_t slave_addr  = 0x48;
+        int      parsed_addr = 0;
+        if (block.contains("addr")) {
+            if (!hw::json_get_int(block, "addr", parsed_addr)) {
+                post_message(MessageType::ERROR, "i2csink: invalid 'addr' in '" + _location + "'", _location, EINVAL);
+                return false;
+            }
+            slave_addr = static_cast<uint16_t>(parsed_addr & 0x7F);
+        }
+
+        if (!block.contains("routes") || !block["routes"].is_array() || block["routes"].empty()) {
+            post_message(MessageType::ERROR, "i2csink: each slave block requires non-empty 'routes' array", _location,
+                         EINVAL);
+            return false;
+        }
+
+        for (const auto& item : block["routes"]) {
+            const std::string pkt_type   = item.value("type", "");
+            int               target_reg = -1;
+            if (pkt_type.empty() || !hw::json_get_int(item, "reg", target_reg)) {
+                post_message(MessageType::ERROR, "i2csink: each route requires valid 'type' and 'reg'", _location,
+                             EINVAL);
+                return false;
+            }
+            _routes[pkt_type] = RouteTarget{slave_addr, target_reg};
+        }
+
+        return true;
+    }
+
     bool load_table() {
-        _type_to_reg.clear();
-        _default_reg     = -1;
-        _has_default_reg = false;
+        _routes.clear();
 
         nlohmann::json j;
         std::string    err_msg;
@@ -70,44 +113,19 @@ class I2CSink : public Element {
             return false;
         }
 
-        int parsed_addr = 0;
-        if (j.contains("addr")) {
-            if (!hw::json_get_int(j, "addr", parsed_addr)) {
-                post_message(MessageType::ERROR, "i2csink: invalid 'addr' in '" + _location + "'", _location, EINVAL);
-                return false;
-            }
-            _addr = static_cast<uint16_t>(parsed_addr & 0x7F);
-        }
-
-        if (j.contains("default_reg")) {
-            if (!hw::json_get_int(j, "default_reg", _default_reg)) {
-                post_message(MessageType::ERROR, "i2csink: invalid 'default_reg' in '" + _location + "'", _location,
+        if (j.is_array()) {
+            if (j.empty()) {
+                post_message(MessageType::ERROR, "i2csink: empty slave array in '" + _location + "'", _location,
                              EINVAL);
                 return false;
             }
-            _has_default_reg = true;
-        }
-
-        if (j.contains("routes") && j["routes"].is_array()) {
-            for (const auto& item : j["routes"]) {
-                const std::string pkt_type   = item.value("type", "");
-                int               target_reg = 0;
-                if (pkt_type.empty() || !hw::json_get_int(item, "reg", target_reg)) {
-                    post_message(MessageType::ERROR, "i2csink: each route requires valid 'type' and 'reg'", _location,
-                                 EINVAL);
-                    return false;
-                }
-                _type_to_reg[pkt_type] = target_reg;
+            for (const auto& block : j) {
+                if (!parse_slave_block(block)) return false;
             }
+            return true;
         }
 
-        if (_type_to_reg.empty() && !_has_default_reg) {
-            post_message(MessageType::ERROR, "i2csink: JSON must define 'routes' array or 'default_reg'", _location,
-                         EINVAL);
-            return false;
-        }
-
-        return true;
+        return parse_slave_block(j);
     }
 
     void handle_packet(const PacketPtr& pkt) {
@@ -125,38 +143,31 @@ class I2CSink : public Element {
             return;
         }
 
-        int        target_reg = _default_reg;
-        const auto it         = _type_to_reg.find(pkt->type().name);
-        if (it != _type_to_reg.end()) {
-            target_reg = it->second;
-        } else if (!_has_default_reg) {
+        const auto it = _routes.find(pkt->type().name);
+        if (it == _routes.end()) {
             return;
         }
 
         std::string err_msg;
         int         err_code = 0;
-        if (!_bus.write_bytes(target_reg, dyn_bytes->bytes(), dyn_bytes->size(), err_msg, err_code)) {
+        if (!_bus.write_bytes(it->second.addr, it->second.reg, dyn_bytes->bytes(), dyn_bytes->size(), err_msg,
+                              err_code)) {
             post_message(MessageType::ERROR, "i2csink: " + err_msg, _device, err_code);
         }
     }
 
-    std::shared_ptr<SinkPad> _sink_pad;
-    std::string              _device;
-    std::string              _location;
-
-    uint16_t                             _addr;
-    int                                  _default_reg;
-    bool                                 _has_default_reg;
-    std::unordered_map<std::string, int> _type_to_reg;
-
-    std::mutex _io_mtx;
-    hw::I2CBus _bus;
+    std::shared_ptr<SinkPad>                     _sink_pad;
+    std::string                                  _device;
+    std::string                                  _location;
+    std::unordered_map<std::string, RouteTarget> _routes;
+    std::mutex                                   _io_mtx;
+    hw::I2CBus                                   _bus;
 };
 
 }  // namespace solis
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(solis::I2CSink, "i2csink", SOLIS_PLUGIN_API_VERSION_STR,
-                               "JSON table-driven Linux I2C slave writer", "SOLIS Core Team",
+                               "Multi-slave JSON table-driven Linux I2C master writer", "SOLIS Core Team",
                                SOLIS_PROPERTY("device", "string", "/dev/i2c-1",
                                               "I2C device path or bus number (e.g., /dev/i2c-8 or 8)"),
                                SOLIS_PROPERTY("location", "string", "", "Path to JSON register mapping table"))

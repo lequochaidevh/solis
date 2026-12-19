@@ -26,10 +26,9 @@ class I2CBus {
         return is_digits ? ("/dev/i2c-" + val) : val;
     }
 
-    bool open(const std::string& device, uint16_t addr, std::string& err_out, int& err_code) {
+    bool open(const std::string& device, std::string& err_out, int& err_code) {
         close();
         _device = normalize_device(device);
-        _addr   = addr;
 
         const int fd = ::open(_device.c_str(), O_RDWR | O_CLOEXEC);
         if (fd < 0) {
@@ -43,27 +42,19 @@ class I2CBus {
             _funcs = 0;
         }
 
-        if (!(_funcs & I2C_FUNC_I2C)) {
-            if (::ioctl(_fd.get(), I2C_SLAVE, _addr) < 0) {
-                err_code = errno;
-                err_out  = "I2C_SLAVE failed on '" + _device + "': " + std::strerror(err_code);
-                close();
-                return false;
-            }
-        }
-
         err_code = 0;
         return true;
     }
 
     void close() {
         _fd.reset();
-        _funcs = 0;
+        _funcs           = 0;
+        _last_smbus_addr = 0xFFFF;
     }
 
     bool is_open() const { return _fd.valid(); }
 
-    bool read_bytes(int reg, uint8_t* dst, size_t len, std::string& err_out, int& err_code) {
+    bool read_bytes(uint16_t addr, int reg, uint8_t* dst, size_t len, std::string& err_out, int& err_code) {
         if (!_fd.valid() || !dst || len == 0) {
             err_code = EINVAL;
             err_out  = "invalid I2C read state or buffer";
@@ -76,11 +67,11 @@ class I2CBus {
             struct i2c_rdwr_ioctl_data packet {};
 
             if (reg >= 0) {
-                msgs[0] = {_addr, 0, 1, &reg_byte};
-                msgs[1] = {_addr, I2C_M_RD, static_cast<uint16_t>(len), dst};
+                msgs[0] = {addr, 0, 1, &reg_byte};
+                msgs[1] = {addr, I2C_M_RD, static_cast<uint16_t>(len), dst};
                 packet  = {msgs, 2};
             } else {
-                msgs[0] = {_addr, I2C_M_RD, static_cast<uint16_t>(len), dst};
+                msgs[0] = {addr, I2C_M_RD, static_cast<uint16_t>(len), dst};
                 packet  = {msgs, 1};
             }
 
@@ -90,6 +81,10 @@ class I2CBus {
                 return false;
             }
             return true;
+        }
+
+        if (!bind_smbus_addr(addr, err_out, err_code)) {
+            return false;
         }
 
         if (len > I2C_SMBUS_BLOCK_MAX) {
@@ -133,7 +128,7 @@ class I2CBus {
         return true;
     }
 
-    bool write_bytes(int reg, const uint8_t* src, size_t len, std::string& err_out, int& err_code) {
+    bool write_bytes(uint16_t addr, int reg, const uint8_t* src, size_t len, std::string& err_out, int& err_code) {
         if (!_fd.valid() || (!src && len > 0)) {
             err_code = EINVAL;
             err_out  = "invalid I2C write state or buffer";
@@ -170,7 +165,7 @@ class I2CBus {
             }
 
             struct i2c_msg msg {
-                _addr, 0, static_cast<uint16_t>(tx_len), tx_ptr
+                addr, 0, static_cast<uint16_t>(tx_len), tx_ptr
             };
             struct i2c_rdwr_ioctl_data packet {
                 &msg, 1
@@ -182,6 +177,10 @@ class I2CBus {
                 return false;
             }
             return true;
+        }
+
+        if (!bind_smbus_addr(addr, err_out, err_code)) {
+            return false;
         }
 
         if (len > I2C_SMBUS_BLOCK_MAX) {
@@ -219,8 +218,21 @@ class I2CBus {
     }
 
  private:
+    bool bind_smbus_addr(uint16_t addr, std::string& err_out, int& err_code) {
+        if (_last_smbus_addr == addr) {
+            return true;
+        }
+        if (::ioctl(_fd.get(), I2C_SLAVE, addr) < 0) {
+            err_code = errno;
+            err_out  = "I2C_SLAVE failed on '" + _device + "': " + std::strerror(err_code);
+            return false;
+        }
+        _last_smbus_addr = addr;
+        return true;
+    }
+
     std::string   _device{"/dev/i2c-1"};
-    uint16_t      _addr{0x48};
+    uint16_t      _last_smbus_addr{0xFFFF};
     FdGuard       _fd;
     unsigned long _funcs{0};
 };

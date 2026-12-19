@@ -1,7 +1,15 @@
-{
-  "addr": "0x48",
-  "routes": [
-    { "type": "ctrl.alarm_on",  "reg": "0x10" },
-    { "type": "ctrl.alarm_off", "reg": "0x10" }
-  ]
-}
+[
+  {
+    "addr": "0x48",
+    "routes": [
+      { "type": "ctrl.alarm_on",  "reg": "0x10" },
+      { "type": "ctrl.alarm_off", "reg": "0x10" }
+    ]
+  },
+  {
+    "addr": "0x49",
+    "routes": [
+      { "type": "ctrl.cs1_cmd", "reg": "0x10" }
+    ]
+  }
+]
