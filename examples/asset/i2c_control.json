@@ -1,0 +1,17 @@
+{
+  "default_action": "drop",
+  "mappings": [
+    {
+      "when": "temp > 45 && status == 1",
+      "tx_hex": "11 33 36 32 CC 11",
+      "out_type": "ctrl.alarm_on",
+      "mode": "trigger_edge"
+    },
+    {
+      "when": "temp <= 42 || status == 0",
+      "tx_hex": "00 00 00 00 00 00",
+      "out_type": "ctrl.alarm_off",
+      "mode": "trigger_edge"
+    }
+  ]
+}

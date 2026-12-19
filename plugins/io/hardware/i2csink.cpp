@@ -1,177 +1,162 @@
-#include <algorithm>
-#include <cstdint>
-#include <cstring>
-#include <fcntl.h>
-#include <linux/i2c-dev.h>
-#include <linux/i2c.h>
-#include <memory>
-#include <mutex>
-#include <string>
-#include <sys/ioctl.h>
-#include <unistd.h>
-#include <vector>
-
 #include "core/element.hpp"
 #include "core/packet.hpp"
 #include "core/pad.hpp"
+#include "i2c_bus.hpp"
 #include "plugin/plugin_abi.hpp"
+
+#include <mutex>
+#include <unordered_map>
 
 namespace solis {
 
 class I2CSink : public Element {
  public:
     explicit I2CSink(std::string name)
-        : Element(std::move(name)), _device("/dev/i2c-1"), _addr(0x48), _reg(0x01), _fd(-1), _funcs(0) {
-        add_sink_pad(std::make_shared<solis::SinkPad>("sink", solis::TypeDescriptor("any"), this,
-                                                      [this](const solis::PacketPtr& pkt) { write_packet(pkt); }));
+        : Element(std::move(name)), _device("/dev/i2c-1"), _addr(0x48), _default_reg(-1), _has_default_reg(false) {
+        _sink_pad = std::make_shared<SinkPad>("sink", TypeDescriptor("any"), this,
+                                              [this](const PacketPtr& pkt) { handle_packet(pkt); });
+        add_sink_pad(_sink_pad);
 
         set_property("device", "/dev/i2c-1");
-        set_property("bus", "-1");
-        set_property("addr", "0x48");
-        set_property("reg", "0x01");
+        set_property("location", "");
     }
 
-    ~I2CSink() override { close_device(); }
+    ~I2CSink() override {
+        std::lock_guard<std::mutex> lock(_io_mtx);
+        _bus.close();
+    }
 
     void on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "device") {
-            _device = value;
-        } else if (key == "bus") {
-            int bus_num = std::stoi(value);
-            if (bus_num >= 0) {
-                _device = "/dev/i2c-" + std::to_string(bus_num);
-            }
-        } else if (key == "addr") {
-            _addr = static_cast<uint16_t>(std::stoi(value, nullptr, 0));
-        } else if (key == "reg") {
-            _reg = std::stoi(value, nullptr, 0);
+            _device = hw::I2CBus::normalize_device(value);
+        } else if (key == "location") {
+            _location = value;
         }
     }
 
-    bool on_state_change(State old_s, State new_s) override {
+    bool on_state_change(State /*old_s*/, State new_s) override {
+        std::lock_guard<std::mutex> lock(_io_mtx);
+
         if (new_s == State::SOLIS_READY || new_s == State::SOLIS_PLAYING) {
-            if (_fd < 0 && !open_device()) {
+            if (!load_table()) {
                 return false;
             }
+            if (!_bus.is_open()) {
+                std::string err_msg;
+                int         err_code = 0;
+                if (!_bus.open(_device, _addr, err_msg, err_code)) {
+                    post_message(MessageType::ERROR, "i2csink: " + err_msg, _device, err_code);
+                    return false;
+                }
+            }
+        } else if (new_s == State::SOLIS_NULL) {
+            _bus.close();
         }
-        if (new_s == State::SOLIS_NULL) {
-            close_device();
-        }
+
         return true;
     }
 
  private:
-    bool open_device() {
-        std::lock_guard<std::mutex> lock(_write_mutex);
-        _fd = ::open(_device.c_str(), O_RDWR | O_CLOEXEC);
-        if (_fd < 0) {
-            const int err = errno;
-            post_message(MessageType::ERROR, "i2csink: failed to open '" + _device + "': " + std::strerror(err),
-                         _device, err);
+    bool load_table() {
+        _type_to_reg.clear();
+        _default_reg     = -1;
+        _has_default_reg = false;
+
+        nlohmann::json j;
+        std::string    err_msg;
+        int            err_code = 0;
+        if (!hw::load_protocol_json(_location, "i2csink", j, err_msg, err_code)) {
+            post_message(MessageType::ERROR, err_msg, _location, err_code);
             return false;
         }
-        if (::ioctl(_fd, I2C_FUNCS, &_funcs) < 0) {
-            _funcs = 0;
+
+        int parsed_addr = 0;
+        if (j.contains("addr")) {
+            if (!hw::json_get_int(j, "addr", parsed_addr)) {
+                post_message(MessageType::ERROR, "i2csink: invalid 'addr' in '" + _location + "'", _location, EINVAL);
+                return false;
+            }
+            _addr = static_cast<uint16_t>(parsed_addr & 0x7F);
         }
+
+        if (j.contains("default_reg")) {
+            if (!hw::json_get_int(j, "default_reg", _default_reg)) {
+                post_message(MessageType::ERROR, "i2csink: invalid 'default_reg' in '" + _location + "'", _location,
+                             EINVAL);
+                return false;
+            }
+            _has_default_reg = true;
+        }
+
+        if (j.contains("routes") && j["routes"].is_array()) {
+            for (const auto& item : j["routes"]) {
+                const std::string pkt_type   = item.value("type", "");
+                int               target_reg = 0;
+                if (pkt_type.empty() || !hw::json_get_int(item, "reg", target_reg)) {
+                    post_message(MessageType::ERROR, "i2csink: each route requires valid 'type' and 'reg'", _location,
+                                 EINVAL);
+                    return false;
+                }
+                _type_to_reg[pkt_type] = target_reg;
+            }
+        }
+
+        if (_type_to_reg.empty() && !_has_default_reg) {
+            post_message(MessageType::ERROR, "i2csink: JSON must define 'routes' array or 'default_reg'", _location,
+                         EINVAL);
+            return false;
+        }
+
         return true;
     }
 
-    void close_device() {
-        std::lock_guard<std::mutex> lock(_write_mutex);
-        if (_fd >= 0) {
-            ::close(_fd);
-            _fd = -1;
-        }
-    }
-
-    void write_packet(const solis::PacketPtr& pkt) {
-        if (!pkt) return;
-        auto dyn = pkt->get<solis::DynamicBytes>();
-        if (!dyn || dyn->empty()) return;
-
-        std::lock_guard<std::mutex> lock(_write_mutex);
-        if (_fd < 0) return;
-
-        if (_funcs & I2C_FUNC_I2C) {
-            std::vector<uint8_t> tx_buf;
-            if (_reg >= 0) {
-                tx_buf.reserve(1 + dyn->size());
-                tx_buf.push_back(static_cast<uint8_t>(_reg & 0xFF));
-                tx_buf.insert(tx_buf.end(), dyn->bytes(), dyn->bytes() + dyn->size());
-            } else {
-                tx_buf.assign(dyn->bytes(), dyn->bytes() + dyn->size());
-            }
-
-            struct i2c_msg msg {};
-            msg.addr  = _addr;
-            msg.flags = 0;
-            msg.len   = static_cast<uint16_t>(tx_buf.size());
-            msg.buf   = tx_buf.data();
-
-            struct i2c_rdwr_ioctl_data packet {};
-            packet.msgs  = &msg;
-            packet.nmsgs = 1;
-
-            if (::ioctl(_fd, I2C_RDWR, &packet) < 0) {
-                const int err = errno;
-                post_message(MessageType::ERROR,
-                             "i2csink: I2C_RDWR write failed on '" + _device + "': " + std::strerror(err), _device,
-                             err);
-            }
+    void handle_packet(const PacketPtr& pkt) {
+        if (!pkt || !pkt->has_data()) {
             return;
         }
 
-        // SMBus fallback
-        if (::ioctl(_fd, I2C_SLAVE, _addr) < 0) {
-            const int err = errno;
-            post_message(MessageType::ERROR, "i2csink: I2C_SLAVE failed on '" + _device + "': " + std::strerror(err),
-                         _device, err);
+        auto dyn_bytes = pkt->get<DynamicBytes>();
+        if (!dyn_bytes) {
             return;
         }
 
-        union i2c_smbus_data        smbus_data {};
-        struct i2c_smbus_ioctl_data args {};
-        args.read_write = I2C_SMBUS_WRITE;
-        args.command    = (_reg >= 0) ? static_cast<uint8_t>(_reg & 0xFF) : 0;
-        args.data       = &smbus_data;
-
-        if (_reg < 0 && dyn->size() == 1) {
-            args.command = dyn->bytes()[0];
-            args.size    = I2C_SMBUS_BYTE;
-        } else if (dyn->size() == 1) {
-            smbus_data.byte = dyn->bytes()[0];
-            args.size       = I2C_SMBUS_BYTE_DATA;
-        } else if (dyn->size() == 2) {
-            smbus_data.word = static_cast<uint16_t>(dyn->bytes()[0]) | (static_cast<uint16_t>(dyn->bytes()[1]) << 8);
-            args.size       = I2C_SMBUS_WORD_DATA;
-        } else {
-            const uint8_t block_len = static_cast<uint8_t>(std::min<size_t>(dyn->size(), I2C_SMBUS_BLOCK_MAX));
-            smbus_data.block[0]     = block_len;
-            std::memcpy(smbus_data.block + 1, dyn->bytes(), block_len);
-            args.size = I2C_SMBUS_I2C_BLOCK_DATA;
+        std::lock_guard<std::mutex> lock(_io_mtx);
+        if (!_bus.is_open()) {
+            return;
         }
 
-        if (::ioctl(_fd, I2C_SMBUS, &args) < 0) {
-            const int err = errno;
-            post_message(MessageType::ERROR,
-                         "i2csink: I2C_SMBUS write failed on '" + _device + "': " + std::strerror(err), _device, err);
+        int        target_reg = _default_reg;
+        const auto it         = _type_to_reg.find(pkt->type().name);
+        if (it != _type_to_reg.end()) {
+            target_reg = it->second;
+        } else if (!_has_default_reg) {
+            return;
+        }
+
+        std::string err_msg;
+        int         err_code = 0;
+        if (!_bus.write_bytes(target_reg, dyn_bytes->bytes(), dyn_bytes->size(), err_msg, err_code)) {
+            post_message(MessageType::ERROR, "i2csink: " + err_msg, _device, err_code);
         }
     }
 
-    std::string   _device;
-    uint16_t      _addr;
-    int           _reg;
-    int           _fd;
-    unsigned long _funcs;
-    std::mutex    _write_mutex;
+    std::shared_ptr<SinkPad> _sink_pad;
+    std::string              _device;
+    std::string              _location;
+
+    uint16_t                             _addr;
+    int                                  _default_reg;
+    bool                                 _has_default_reg;
+    std::unordered_map<std::string, int> _type_to_reg;
+
+    std::mutex _io_mtx;
+    hw::I2CBus _bus;
 };
 
 }  // namespace solis
 
-SOLIS_DEFINE_PLUGIN_WITH_PROPS(
-    solis::I2CSink, "i2csink", SOLIS_PLUGIN_API_VERSION_STR,
-    "Writes SOLIS DynamicBytes packets to Linux I2C slave registers", "SOLIS Core Team",
-    SOLIS_PROPERTY("device", "string", "/dev/i2c-1", "I2C device node path (e.g., /dev/i2c-8)"),
-    SOLIS_PROPERTY("bus", "int", "-1", "Optional I2C bus number shorthand (overrides device to /dev/i2c-<bus>)"),
-    SOLIS_PROPERTY("addr", "string", "0x48", "7-bit I2C slave address (hex 0x48 or decimal 72)"),
-    SOLIS_PROPERTY("reg", "string", "0x01", "Target register address (-1 for raw write without register byte)"))
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(solis::I2CSink, "i2csink", SOLIS_PLUGIN_API_VERSION_STR,
+                               "JSON table-driven Linux I2C slave writer", "SOLIS Core Team",
+                               SOLIS_PROPERTY("device", "string", "/dev/i2c-1",
+                                              "I2C device path or bus number (e.g., /dev/i2c-8 or 8)"),
+                               SOLIS_PROPERTY("location", "string", "", "Path to JSON register mapping table"))

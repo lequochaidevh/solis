@@ -1,0 +1,10 @@
+{
+  "addr": "0x48",
+  "endian": "little",
+  "interval_ms": 200,
+  "type": "sensor.i2c",
+  "fields": [
+    { "name": "temp",   "reg": "0x00", "len": 2, "format": "u16" },
+    { "name": "status", "reg": "0x05", "len": 1, "format": "u8" }
+  ]
+}
