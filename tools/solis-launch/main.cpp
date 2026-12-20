@@ -23,6 +23,8 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, handle_sigint);
     solis::PluginManager::instance().load_default_paths();
 
+    bool        dump_mermaid = false;
+    std::string mermaid_dir  = "LR";
     // Forward CLI arguments directly to Pipeline::parse_tokens
     bool                     enable_stats      = false;
     int                      stats_interval_ms = 1000;
@@ -38,10 +40,16 @@ int main(int argc, char** argv) {
                 stats_interval_ms = std::stoi(arg.substr(8));
             } catch (...) {
             }
+        } else if (arg == "--mermaid") {
+            dump_mermaid = true;
+        } else if (arg.rfind("--mermaid=", 0) == 0) {
+            dump_mermaid = true;
+            mermaid_dir  = arg.substr(10);
         } else {
             pipeline_tokens.push_back(std::move(arg));
         }
     }
+
     std::string err;
 
     auto pipeline = solis::Pipeline::parse_tokens(pipeline_tokens, &err);
@@ -60,6 +68,11 @@ int main(int argc, char** argv) {
                 });
             }
         });
+    }
+
+    if (dump_mermaid) {
+        std::cout << pipeline->to_mermaid("LR", true);
+        return 0;
     }
 
     // Start pipeline execution

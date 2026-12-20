@@ -38,6 +38,9 @@ class Element {
     bool has_src_pads() const noexcept { return !_src_pads.empty(); }
     bool has_sink_pads() const noexcept { return !_sink_pads.empty(); }
 
+    const std::string& type_name() const noexcept { return _type_name; }
+    void               set_type_name(std::string type_name) { _type_name = std::move(type_name); }
+
  protected:
     void add_src_pad(std::shared_ptr<SrcPad> pad);
     void add_sink_pad(std::shared_ptr<SinkPad> pad);
@@ -50,6 +53,8 @@ class Element {
     State                                                     _state{State::SOLIS_NULL};
     std::unordered_map<std::string, std::shared_ptr<SrcPad>>  _src_pads;
     std::unordered_map<std::string, std::shared_ptr<SinkPad>> _sink_pads;
+
+    std::string _type_name;
 
  private:
     std::weak_ptr<Bus> _bus;  // Weak reference so elements never cause circular ownership

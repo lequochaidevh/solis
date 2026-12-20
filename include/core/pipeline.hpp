@@ -33,6 +33,9 @@ class Pipeline : public Element {
         for (const auto& elem : _elements) fn(elem);
     }
 
+    // Export the pipeline topology as a Mermaid flowchart diagram
+    std::string to_mermaid(const std::string& direction = "LR", bool include_properties = true) const;
+
  protected:
     bool on_state_change(State old_s, State new_s) override;
 

@@ -99,6 +99,44 @@ cmake --build . -j\$(nproc)
 ```bash
 ./bin/solis-launch timersrc name=src interval_ms=400 message=FromUserApp ! queue ! identity ! consolesink
 ```
+
+## 6. Debugger (Sample)
+```mermaid
+flowchart LR
+    n0_serialsrc_0(["<b>serialsrc_0</b><br/>device=/tmp/ttyV0<br/>location=./examples/uart_src.json<br/>baudrate=115200"])
+    n1_branch_a{{"<b>tee<br>branch_a</b>"}}
+    n2_queue_2("<b>queue_2</b>")
+    n3_rulemap_3("<b>rulemap_3</b><br/>location=./examples/temperature_control.json")
+    n4_serialsink_4(["<b>serialsink_4</b><br/>device=/tmp/ttyV0<br/>location=./examples/uart_sink.json<br/>baudrate=115200"])
+    n5_queue_5("<b>queue_5</b>")
+    n6_consolesink_6(["<b>consolesink_6</b><br/>format=auto<br/>max-bytes=256"])
+
+    n0_serialsrc_0 --> n1_branch_a
+    n1_branch_a -->|"src_0"| n2_queue_2
+    n1_branch_a -->|"src_1"| n5_queue_5
+    n2_queue_2 --> n3_rulemap_3
+    n3_rulemap_3 --> n4_serialsink_4
+    n5_queue_5 --> n6_consolesink_6
+```
+```mermaid
+flowchart LR
+    n0_src_fast(["<b>timersrc<br>src_fast</b><br/>interval_ms=100<br/>message=FastSensor"])
+    n1_r{{"<b>router<br>r</b><br/>config=./examples/router.conf"}}
+    n2_src_slow(["<b>timersrc<br>src_slow</b><br/>interval_ms=300<br/>message=SlowSensor"])
+    n3_queue_3("<b>queue_3</b>")
+    n4_proc_a("<b>identity<br>proc_a</b>")
+    n5_sink_a(["<b>consolesink<br>sink_a</b><br/>format=auto<br/>max-bytes=256"])
+    n6_proc_b("<b>identity<br>proc_b</b>")
+    n7_sink_b(["<b>consolesink<br>sink_b</b><br/>format=auto<br/>max-bytes=256"])
+
+    n0_src_fast -->|"sink_0"| n1_r
+    n1_r -->|"src_0"| n3_queue_3
+    n1_r -->|"src_1"| n6_proc_b
+    n2_src_slow -->|"sink_1"| n1_r
+    n3_queue_3 --> n4_proc_a
+    n4_proc_a --> n5_sink_a
+    n6_proc_b --> n7_sink_b
+```
 ---
 
 ## 6. License

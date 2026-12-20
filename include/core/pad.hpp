@@ -71,6 +71,8 @@ class SrcPad : public Pad {
     void push(const PacketPtr& packet);
     bool is_linked() const;
 
+    std::shared_ptr<SinkPad> peer() const;
+
  private:
     std::weak_ptr<SinkPad> _peer;
 };

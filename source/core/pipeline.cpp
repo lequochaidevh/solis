@@ -110,6 +110,7 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
 
         auto elem = pm.create_element(spec.type, inst_name);
         if (!elem) return set_err("Unknown element '" + spec.type + "'");
+        elem->set_type_name(spec.type);
 
         pipe->add_element(elem);
 

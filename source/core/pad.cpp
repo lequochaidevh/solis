@@ -64,4 +64,6 @@ void SrcPad::push(const PacketPtr& packet) {
 
 bool SrcPad::is_linked() const { return !_peer.expired(); }
 
+std::shared_ptr<SinkPad> SrcPad::peer() const { return _peer.lock(); }
+
 }  // namespace solis

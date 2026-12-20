@@ -14,8 +14,6 @@
 class Router : public solis::Element {
  public:
     explicit Router(std::string name) : Element(std::move(name)) {
-        // Pre-create initial sink pad ("sink_0") and register "sink" alias
-        create_new_sink_pad();
         set_property("routes", "");
         set_property("config", "");
     }

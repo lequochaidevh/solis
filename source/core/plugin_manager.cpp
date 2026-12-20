@@ -63,7 +63,7 @@ bool PluginManager::load_plugin(const std::string& so_path) {
 
     const SolisPluginMetadata* meta = get_meta();
     if ((meta->api_version >> 8) != (SOLIS_PLUGIN_API_VERSION >> 8)) {
-        std::cerr << "[PluginManager] ABI mismatch in " << so_path << "\n";
+        std::cerr << "[PluginManager] API mismatch in " << so_path << "\n";
         dlclose(handle);
         return false;
     }
