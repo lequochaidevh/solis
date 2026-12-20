@@ -33,10 +33,12 @@
 ./external/simulation/rennode-launch.sh duplex_fw
 
 # Terminal 2 - in build/ (Host)
-SOLIS_LOG_LEVEL=info ./tools/solis-launch --stats=1000 serialsrc device=/tmp/ttyV0 baudrate=115200 framing=delimiter delimiter=0x0A type=sensor.uart \
-    ! tee name=t ! queue ! consolesink format=text t. ! queue \
-    ! rulemap location=./examples/temperature_control.json \
-    ! serialsink device=/tmp/ttyV0 baudrate=115200
+SOLIS_LOG_LEVEL=info ./tools/solis-launch --stats=1000 \
+    serialsrc device=/tmp/ttyV0 baudrate=115200 location=./examples/uart_src.json ! \
+    tee name=branch_a ! \
+    rulemap location=./examples/temperature_control.json ! \
+    serialsink device=/tmp/ttyV0 baudrate=115200 location=./examples/uart_sink.json \
+    branch_a. ! queue ! consolesink type=text
 
 # Terminal 3 - test overhead
 (HOST) printf "SET=855\r\n" > /tmp/ttyV0

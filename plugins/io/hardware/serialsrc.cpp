@@ -2,7 +2,6 @@
 #include <asio.hpp>
 
 #include <atomic>
-#include <cctype>
 #include <cstdint>
 #include <cstring>
 #include <fcntl.h>
@@ -12,10 +11,10 @@
 #include <unistd.h>
 #include <vector>
 
-#include "element.hpp"
-#include "log.hpp"
-#include "packet.hpp"
-#include "pad.hpp"
+#include "core/element.hpp"
+#include "core/packet.hpp"
+#include "core/pad.hpp"
+#include "serial_bus.hpp"
 #include "plugin/plugin_abi.hpp"
 
 namespace solis {
@@ -25,64 +24,48 @@ class SerialSrc : public Element {
     explicit SerialSrc(std::string name)
         : Element(std::move(name)),
           _device("/dev/ttyUSB0"),
-          _type_name("bytes.raw"),
-          _framing("raw"),
           _baudrate(115200),
           _max_bytes(4096),
           _frame_size(64),
           _delimiter(0x0A),
-          _parity("none"),
-          _stop_bits(1),
-          _char_size(8),
           _running(false) {
         _src_pad = std::make_shared<SrcPad>("src", TypeDescriptor("any"), this);
         add_src_pad(_src_pad);
 
         set_property("device", "/dev/ttyUSB0");
         set_property("baudrate", "115200");
-        set_property("framing", "raw");
-        set_property("frame-size", "64");
-        set_property("delimiter", "0x0A");
-        set_property("max-bytes", "4096");
-        set_property("parity", "none");
-        set_property("stop-bits", "1");
-        set_property("char-size", "8");
-        set_property("type", "bytes.raw");
+        set_property("location", "");
     }
 
     ~SerialSrc() override {
         stop_worker();
-        close_device();
+        _bus.close();
     }
 
     void on_property_changed(const std::string& key, const std::string& value) override {
+        int parsed = 0;
         if (key == "device") {
             _device = value;
-        } else if (key == "type") {
-            _type_name = value.empty() ? "bytes.raw" : value;
-        } else if (key == "framing") {
-            _framing = value;
-        } else if (key == "baudrate") {
-            _baudrate = static_cast<unsigned int>(std::stoul(value));
-        } else if (key == "max-bytes") {
-            _max_bytes = std::max<size_t>(1, std::stoull(value));
-        } else if (key == "frame-size") {
-            _frame_size = std::max<size_t>(1, std::stoull(value));
-        } else if (key == "delimiter") {
-            _delimiter = parse_delimiter(value);
-        } else if (key == "parity") {
-            _parity = value;
-        } else if (key == "stop-bits") {
-            _stop_bits = std::stoi(value);
-        } else if (key == "char-size") {
-            _char_size = std::stoi(value);
+        } else if (key == "location") {
+            _location = value;
+        } else if (key == "baudrate" && hw::parse_int(value, parsed) && parsed >= 0) {
+            _baudrate = static_cast<unsigned int>(parsed);
         }
     }
 
     bool on_state_change(State old_s, State new_s) override {
         if (new_s == State::SOLIS_READY || new_s == State::SOLIS_PLAYING) {
-            if (!is_device_open() && !open_device()) {
+            if (!load_protocol()) {
                 return false;
+            }
+            if (!_bus.is_open()) {
+                std::string err_msg;
+                int         err_code = 0;
+                if (!_bus.open(_device, _baudrate, O_RDONLY | O_NOCTTY | O_NONBLOCK, true, "serialsrc", err_msg,
+                               err_code, _char_size, _parity, _stop_bits)) {
+                    post_message(MessageType::ERROR, err_msg, _device, err_code);
+                    return false;
+                }
             }
         }
 
@@ -94,201 +77,93 @@ class SerialSrc : public Element {
 
         if (new_s == State::SOLIS_NULL) {
             stop_worker();
-            close_device();
+            _bus.close();
+            _fields.clear();
         }
 
         return true;
     }
 
  private:
-    static uint8_t parse_delimiter(const std::string& val) {
-        if (val.empty()) {
-            return 0x0A;
-        }
-        if (val == "\\n") return 0x0A;
-        if (val == "\\r") return 0x0D;
-        if (val == "\\0") return 0x00;
-        if (val.size() > 2 && val[0] == '0' && (val[1] == 'x' || val[1] == 'X')) {
-            return static_cast<uint8_t>(std::stoul(val, nullptr, 16));
-        }
-        if (std::all_of(val.begin(), val.end(), ::isdigit)) {
-            return static_cast<uint8_t>(std::stoul(val, nullptr, 10));
-        }
-        return static_cast<uint8_t>(val[0]);
-    }
+    bool load_protocol() {
+        nlohmann::json root;
+        std::string    err_msg;
+        int            err_code = 0;
 
-    bool is_device_open() const {
-        return (_serial_port && _serial_port->is_open()) || (_raw_stream && _raw_stream->is_open());
-    }
-
-    bool open_device() {
-        _io.restart();
-        asio::error_code ec;
-
-        // baudrate > 0: configure UART / USB-CDC via asio::serial_port
-        if (_baudrate > 0) {
-            _serial_port = std::make_unique<asio::serial_port>(_io);
-            _serial_port->open(_device, ec);
-            if (ec) {
-                post_message(MessageType::ERROR,
-                             "serialsrc: failed to open serial port '" + _device + "': " + ec.message(), _device,
-                             ec.value());
-                _serial_port.reset();
-                return false;
-            }
-
-            _serial_port->set_option(asio::serial_port_base::baud_rate(_baudrate), ec);
-            if (ec) {
-                post_message(MessageType::ERROR,
-                             "serialsrc: invalid baudrate " + std::to_string(_baudrate) + ": " + ec.message(), _device,
-                             ec.value());
-                close_device();
-                return false;
-            }
-
-            _serial_port->set_option(asio::serial_port_base::character_size(static_cast<unsigned int>(_char_size)), ec);
-
-            asio::serial_port_base::parity::type p_type = asio::serial_port_base::parity::none;
-            if (_parity == "odd")
-                p_type = asio::serial_port_base::parity::odd;
-            else if (_parity == "even")
-                p_type = asio::serial_port_base::parity::even;
-            _serial_port->set_option(asio::serial_port_base::parity(p_type), ec);
-
-            asio::serial_port_base::stop_bits::type s_type = asio::serial_port_base::stop_bits::one;
-            if (_stop_bits == 2) s_type = asio::serial_port_base::stop_bits::two;
-            _serial_port->set_option(asio::serial_port_base::stop_bits(s_type), ec);
-
-            _serial_port->set_option(asio::serial_port_base::flow_control(asio::serial_port_base::flow_control::none),
-                                     ec);
-
-            // Flush stale kernel RX bytes on open
-            ::tcflush(_serial_port->native_handle(), TCIFLUSH);
-            return true;
-        }
-
-        // baudrate == 0: raw POSIX character device / USB bulk / FIFO / hidraw
-        int fd = ::open(_device.c_str(), O_RDONLY | O_NOCTTY | O_NONBLOCK);
-        if (fd < 0) {
-            const int err = errno;
-            post_message(MessageType::ERROR,
-                         "serialsrc: failed to open raw device '" + _device + "': " + std::strerror(err), _device, err);
+        if (!hw::load_protocol_json(_location, "serialsrc", root, err_msg, err_code)) {
+            post_message(MessageType::ERROR, err_msg, _location, err_code);
             return false;
         }
 
-        _raw_stream = std::make_unique<asio::posix::stream_descriptor>(_io, fd);
-        return true;
-    }
+        _type_name  = root.value("type", "");
+        _framing    = root.value("framing", "");
+        _parity     = root.value("parity", "none");
+        _stop_bits  = root.value("stop_bits", 1);
+        _char_size  = root.value("char_size", 8);
+        _max_bytes  = 4096;
+        _frame_size = 0;
+        _delimiter  = 0x0A;
+        _fields.clear();
 
-    void close_device() {
-        asio::error_code ec;
-        if (_serial_port) {
-            if (_serial_port->is_open()) {
-                _serial_port->cancel(ec);
-                _serial_port->close(ec);
-            }
-            _serial_port.reset();
+        if (_type_name.empty()) {
+            post_message(MessageType::ERROR, "serialsrc: 'type' is required in JSON", _location, EINVAL);
+            return false;
         }
-        if (_raw_stream) {
-            if (_raw_stream->is_open()) {
-                _raw_stream->cancel(ec);
-                _raw_stream->close(ec);
-            }
-            _raw_stream.reset();
+        if (_framing != "raw" && _framing != "fixed" && _framing != "delimiter") {
+            post_message(MessageType::ERROR, "serialsrc: 'framing' must be raw | fixed | delimiter", _location, EINVAL);
+            return false;
         }
+
+        int tmp = 0;
+        if (hw::json_get_int(root, "max_bytes", tmp) && tmp > 0) {
+            _max_bytes = static_cast<size_t>(tmp);
+        }
+        if (hw::json_get_int(root, "frame_size", tmp) && tmp > 0) {
+            _frame_size = static_cast<size_t>(tmp);
+        }
+        if (hw::json_get_int(root, "delimiter", tmp) && tmp >= 0 && tmp <= 0xFF) {
+            _delimiter = static_cast<uint8_t>(tmp);
+        }
+
+        if (root.contains("fields")) {
+            size_t total_len = 0;
+            if (!hw::parse_field_schema(root, "serialsrc", _fields, total_len, err_msg)) {
+                post_message(MessageType::ERROR, err_msg, _location, EINVAL);
+                return false;
+            }
+            if (_frame_size == 0) {
+                _frame_size = total_len;
+            }
+        }
+
+        if (_framing == "fixed" && _frame_size == 0) {
+            post_message(MessageType::ERROR, "serialsrc: 'frame_size' (or 'fields') required for framing=fixed",
+                         _location, EINVAL);
+            return false;
+        }
+
+        return true;
     }
 
     void start_worker() {
         _running.store(true, std::memory_order_release);
-        _io.restart();
+        _bus.io().restart();
         _delim_buf.consume(_delim_buf.size());
 
         schedule_read();
 
         _worker = std::thread([this]() {
-            _io.run();
+            _bus.io().run();
             _running.store(false, std::memory_order_release);
         });
     }
 
     void stop_worker() {
         _running.store(false, std::memory_order_release);
-        asio::error_code ec;
-        if (_serial_port && _serial_port->is_open()) {
-            _serial_port->cancel(ec);
-        }
-        if (_raw_stream && _raw_stream->is_open()) {
-            _raw_stream->cancel(ec);
-        }
-        _io.stop();
+        _bus.cancel();
+        _bus.io().stop();
         if (_worker.joinable()) {
             _worker.join();
-        }
-    }
-
-    template <typename AsyncReadStream>
-    void dispatch_stream_read(AsyncReadStream& stream) {
-        if (_framing == "fixed") {
-            // Exact N-byte framing directly into the packet's std::vector<uint8_t>
-            auto payload = std::make_shared<std::vector<uint8_t>>(_frame_size);
-            asio::async_read(stream, asio::buffer(*payload),
-                             [this, payload](const asio::error_code& ec, std::size_t bytes_transferred) mutable {
-                                 if (ec) {
-                                     handle_read_error(ec);
-                                     return;
-                                 }
-                                 payload->resize(bytes_transferred);
-                                 emit_packet(std::move(payload));
-                                 if (_running.load(std::memory_order_acquire)) {
-                                     schedule_read();
-                                 }
-                             });
-        } else if (_framing == "delimiter") {
-            // Reactor-level delimiter framing (e.g. 0x0A newline or 0x00 COBS)
-            asio::async_read_until(stream, _delim_buf, static_cast<char>(_delimiter),
-                                   [this](const asio::error_code& ec, std::size_t bytes_transferred) {
-                                       if (ec) {
-                                           if (ec == asio::error::not_found && _delim_buf.size() >= _max_bytes) {
-                                               // Flush oversized frame to avoid unbounded memory growth
-                                               auto payload = std::make_shared<std::vector<uint8_t>>(_delim_buf.size());
-                                               asio::buffer_copy(asio::buffer(*payload), _delim_buf.data());
-                                               _delim_buf.consume(_delim_buf.size());
-                                               emit_packet(std::move(payload));
-                                               if (_running.load(std::memory_order_acquire)) {
-                                                   schedule_read();
-                                               }
-                                               return;
-                                           }
-                                           handle_read_error(ec);
-                                           return;
-                                       }
-
-                                       auto payload = std::make_shared<std::vector<uint8_t>>(bytes_transferred);
-                                       asio::buffer_copy(asio::buffer(*payload), _delim_buf.data(), bytes_transferred);
-                                       _delim_buf.consume(bytes_transferred);
-                                       emit_packet(std::move(payload));
-
-                                       if (_running.load(std::memory_order_acquire)) {
-                                           schedule_read();
-                                       }
-                                   });
-        } else {
-            // Default "raw": zero-copy read directly into target std::vector<uint8_t>
-            auto payload = std::make_shared<std::vector<uint8_t>>(_max_bytes);
-            stream.async_read_some(asio::buffer(*payload),
-                                   [this, payload](const asio::error_code& ec, std::size_t bytes_transferred) mutable {
-                                       if (ec) {
-                                           handle_read_error(ec);
-                                           return;
-                                       }
-                                       if (bytes_transferred > 0) {
-                                           payload->resize(bytes_transferred);
-                                           emit_packet(std::move(payload));
-                                       }
-                                       if (_running.load(std::memory_order_acquire)) {
-                                           schedule_read();
-                                       }
-                                   });
         }
     }
 
@@ -296,25 +171,74 @@ class SerialSrc : public Element {
         if (!_running.load(std::memory_order_acquire)) {
             return;
         }
-        if (_serial_port) {
-            dispatch_stream_read(*_serial_port);
-        } else if (_raw_stream) {
-            dispatch_stream_read(*_raw_stream);
-        }
+        _bus.with_stream([this](auto& stream) {
+            if (_framing == "fixed") {
+                auto payload = std::make_shared<std::vector<uint8_t>>(_frame_size);
+                asio::async_read(stream, asio::buffer(*payload),
+                                 [this, payload](const asio::error_code& ec, std::size_t n) mutable {
+                                     if (ec) {
+                                         handle_read_error(ec);
+                                         return;
+                                     }
+                                     payload->resize(n);
+                                     emit_packet(std::move(payload));
+                                     schedule_read();
+                                 });
+            } else if (_framing == "delimiter") {
+                asio::async_read_until(stream, _delim_buf, static_cast<char>(_delimiter),
+                                       [this](const asio::error_code& ec, std::size_t n) {
+                                           if (ec) {
+                                               handle_read_error(ec);
+                                               return;
+                                           }
+                                           auto payload = std::make_shared<std::vector<uint8_t>>(n);
+                                           asio::buffer_copy(asio::buffer(*payload), _delim_buf.data(), n);
+                                           _delim_buf.consume(n);
+                                           emit_packet(std::move(payload));
+                                           schedule_read();
+                                       });
+            } else {
+                auto payload = std::make_shared<std::vector<uint8_t>>(_max_bytes);
+                stream.async_read_some(asio::buffer(*payload),
+                                       [this, payload](const asio::error_code& ec, std::size_t n) mutable {
+                                           if (ec) {
+                                               handle_read_error(ec);
+                                               return;
+                                           }
+                                           if (n > 0) {
+                                               payload->resize(n);
+                                               emit_packet(std::move(payload));
+                                           }
+                                           schedule_read();
+                                       });
+            }
+        });
     }
 
     void emit_packet(std::shared_ptr<std::vector<uint8_t>> buf) {
         if (!buf || buf->empty()) {
             return;
         }
-        const uint64_t timestamp_ns = static_cast<uint64_t>(
+        const uint64_t ts_ns = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
                 .count());
 
-        // Move the vector directly into DynamicBytes (zero-copy, owns its own memory)
-        auto dyn_payload = std::make_shared<DynamicBytes>(std::move(*buf), timestamp_ns);
-        auto pkt         = Packet::make<DynamicBytes>(std::move(dyn_payload), _type_name);
+        hw::FieldMap decoded;
+        if (!_fields.empty()) {
+            size_t offset = 0;
+            for (const auto& spec : _fields) {
+                if (offset + spec.len > buf->size()) break;
+                if (spec.format != hw::DataFormat::Bytes && !spec.name.empty()) {
+                    decoded[spec.name] = hw::decode_numeric_field(buf->data() + offset, spec.len, spec);
+                }
+                offset += spec.len;
+            }
+        }
 
+        auto pkt = Packet::make<DynamicBytes>(std::make_shared<DynamicBytes>(std::move(*buf), ts_ns), _type_name);
+        if (!decoded.empty()) {
+            pkt->set_meta<hw::FieldMap>(std::make_shared<hw::FieldMap>(std::move(decoded)), "hw.fields");
+        }
         if (_src_pad) {
             _src_pad->push(std::move(pkt));
         }
@@ -331,40 +255,30 @@ class SerialSrc : public Element {
         post_message(MessageType::ERROR, "serialsrc read error: " + ec.message(), _device, ec.value());
     }
 
-    std::shared_ptr<SrcPad> _src_pad;
-    std::string             _device;
-    std::string             _type_name;
-    std::string             _framing;
-    unsigned int            _baudrate;
-    size_t                  _max_bytes;
-    size_t                  _frame_size;
-    uint8_t                 _delimiter;
-    std::string             _parity;
-    int                     _stop_bits;
-    int                     _char_size;
-
-    asio::io_context                   _io{1};  // Single-threaded reactor hint: eliminates internal mutex locking
-    std::unique_ptr<asio::serial_port> _serial_port;
-    std::unique_ptr<asio::posix::stream_descriptor> _raw_stream;
-    asio::streambuf                                 _delim_buf{_max_bytes};
-
-    std::atomic<bool> _running;
-    std::thread       _worker;
+    std::shared_ptr<SrcPad>      _src_pad;
+    hw::SerialBus                _bus;
+    std::string                  _device;
+    std::string                  _location;
+    unsigned int                 _baudrate;
+    std::string                  _parity;
+    int                          _stop_bits;
+    int                          _char_size;
+    std::string                  _type_name;
+    std::string                  _framing;
+    size_t                       _max_bytes;
+    size_t                       _frame_size;
+    uint8_t                      _delimiter;
+    std::vector<hw::FieldSchema> _fields;
+    asio::streambuf              _delim_buf{4096};
+    std::atomic<bool>            _running;
+    std::thread                  _worker;
 };
 
-SOLIS_DEFINE_PLUGIN_WITH_PROPS(
-    SerialSrc, "serialsrc", SOLIS_PLUGIN_API_VERSION_STR,
-    "Asio-backed UART, USB-CDC, and raw character device byte stream source", "SOLIS Core Team",
-    SOLIS_PROPERTY("device", "string", "/dev/ttyUSB0", "Device node path (/dev/ttyUSB0, /dev/ttyACM0, /dev/hidraw0)"),
-    SOLIS_PROPERTY("baudrate", "int", "115200", "UART baudrate (set 0 for raw non-TTY char/USB devices)"),
-    SOLIS_PROPERTY("framing", "string", "raw", "Framing mode: raw | fixed | delimiter"),
-    SOLIS_PROPERTY("frame-size", "int", "64", "Exact byte count per packet when framing=fixed"),
-    SOLIS_PROPERTY("delimiter", "string", "0x0A",
-                   "Delimiter byte (hex 0x0A, decimal 10, or \\n/\\r/\\0) when framing=delimiter"),
-    SOLIS_PROPERTY("max-bytes", "int", "4096", "Maximum read chunk or delimiter buffer size in bytes"),
-    SOLIS_PROPERTY("parity", "string", "none", "UART parity: none | odd | even"),
-    SOLIS_PROPERTY("stop-bits", "int", "1", "UART stop bits: 1 | 2"),
-    SOLIS_PROPERTY("char-size", "int", "8", "UART data bits: 5..8"),
-    SOLIS_PROPERTY("type", "string", "bytes.raw", "Output SOLIS TypeDescriptor string"))
-
+SOLIS_DEFINE_PLUGIN_WITH_PROPS(SerialSrc, "serialsrc", SOLIS_PLUGIN_API_VERSION_STR,
+                               "Asio-backed UART, USB-CDC, and raw character device byte stream source",
+                               "SOLIS Core Team",
+                               SOLIS_PROPERTY("device", "string", "/dev/ttyUSB0",
+                                              "Device node path (/dev/ttyUSB0, /dev/ttyACM0)"),
+                               SOLIS_PROPERTY("baudrate", "int", "115200", "UART baudrate (0 for raw non-TTY devices)"),
+                               SOLIS_PROPERTY("location", "string", "", "Required JSON protocol schema file path"))
 }  // namespace solis

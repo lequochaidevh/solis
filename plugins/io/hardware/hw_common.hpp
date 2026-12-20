@@ -1,5 +1,5 @@
 #pragma once
-
+#define ASIO_STANDALONE
 #include <asio.hpp>
 #include <atomic>
 #include <cctype>
@@ -16,7 +16,7 @@
 #include <unistd.h>
 #include <unordered_map>
 #include <vector>
-
+#include <termios.h>
 namespace solis::hw {
 
 using FieldMap = std::unordered_map<std::string, double>;

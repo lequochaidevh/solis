@@ -1,0 +1,12 @@
+{
+  "append_newline": false,
+  "max_bytes": 4096,
+  "parity": "even",
+  "stop_bits": 1,
+  "char_size": 8,
+  "routes": [
+    { "type": "ctrl.fan_on" },
+    { "type": "ctrl.fan_off" },
+    { "type": "ctrl.ack" }
+  ]
+}
