@@ -15,10 +15,11 @@
 #include <thread>
 #include <unistd.h>
 
-class UniversalFdSrc : public solis::Element {
+class SharedFdSrc : public solis::Element {
  public:
-    explicit UniversalFdSrc(std::string name) : Element(std::move(name)) {
-        add_src_pad(std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("any"), this));
+    explicit SharedFdSrc(std::string name) : Element(std::move(name)) {
+        _src_pad = std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("any"), this);
+        add_src_pad(_src_pad);
 
         set_property("location", "");
         set_property("mode", "ro");
@@ -26,7 +27,7 @@ class UniversalFdSrc : public solis::Element {
         set_property("loop", "false");
     }
 
-    ~UniversalFdSrc() override { stop_worker(); }
+    ~SharedFdSrc() override { stop_worker(); }
 
  protected:
     void on_property_changed(const std::string& key, const std::string& value) override {
@@ -47,17 +48,17 @@ class UniversalFdSrc : public solis::Element {
 
     bool on_state_change(solis::State old_s, solis::State new_s) override {
         (void)old_s;
-        if (new_s == solis::State::SOLIS_PLAYING && !_running) {
+        if (new_s == solis::State::SOLIS_PLAYING && !_running.load(std::memory_order_acquire)) {
             if (_location.empty()) {
-                post_message(solis::MessageType::ERROR, "unifdopensrc: location property is empty");
+                post_message(solis::MessageType::ERROR, "sharedfdsrc: location property is empty");
                 return false;
             }
             {
                 std::lock_guard<std::mutex> lock(_mtx);
-                _running = true;
+                _running.store(true, std::memory_order_release);
             }
-            _worker = std::thread(&UniversalFdSrc::run_loop, this);
-        } else if (new_s < solis::State::SOLIS_PLAYING && _running) {
+            _worker = std::thread(&SharedFdSrc::run_loop, this);
+        } else if (new_s < solis::State::SOLIS_PLAYING && _running.load(std::memory_order_acquire)) {
             stop_worker();
         }
         return true;
@@ -73,59 +74,59 @@ class UniversalFdSrc : public solis::Element {
     void stop_worker() {
         {
             std::lock_guard<std::mutex> lock(_mtx);
-            if (!_running) return;
-            _running = false;
+            if (!_running.exchange(false, std::memory_order_acq_rel)) return;
         }
+        _cv.notify_all();
         if (_worker.joinable()) {
             _worker.join();
         }
     }
 
     void run_loop() {
-        auto      src   = get_src_pad("src");
         const int flags = parse_open_flags();
 
-        do {
-            int fd = open(_location.c_str(), flags);
+        while (_running.load(std::memory_order_acquire)) {
+            int fd = ::open(_location.c_str(), flags);
             if (fd < 0) {
+                const int err = errno;
                 post_message(solis::MessageType::ERROR,
-                             "unifdopensrc failed to open '" + _location + "': " + strerror(errno));
+                             "sharedfdsrc failed to open '" + _location + "': " + std::strerror(err), _location, err);
                 break;
             }
 
-            struct stat st {};
-            uint64_t file_size = (fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) ? static_cast<uint64_t>(st.st_size) : 0;
+            struct stat    st {};
+            const uint64_t file_size =
+                (::fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) ? static_cast<uint64_t>(st.st_size) : 0;
 
             auto sfd = std::make_shared<solis::SharedFd>(fd, file_size);
             auto pkt = solis::Packet::make<solis::SharedFd>(std::move(sfd), "ipc.fd");
-            if (src) {
-                src->push(pkt);
+            if (_src_pad) {
+                _src_pad->push(std::move(pkt));
             }
 
             if (!_loop) break;
 
-            int remaining_ms = _interval_ms;
-            while (remaining_ms > 0 && _running.load(std::memory_order_acquire)) {
-                int step = (remaining_ms > 50) ? 50 : remaining_ms;
-                std::this_thread::sleep_for(std::chrono::milliseconds(step));
-                remaining_ms -= step;
-            }
-        } while (_running.load(std::memory_order_acquire));
+            std::unique_lock<std::mutex> lock(_mtx);
+            _cv.wait_for(lock, std::chrono::milliseconds(_interval_ms),
+                         [this]() { return !_running.load(std::memory_order_acquire); });
+        }
 
         _running.store(false, std::memory_order_release);
     }
 
-    std::string       _location;
-    std::string       _mode{"ro"};
-    int               _interval_ms{1000};
-    bool              _loop{false};
-    std::mutex        _mtx;
-    std::atomic<bool> _running{false};
-    std::thread       _worker;
+    std::shared_ptr<solis::SrcPad> _src_pad;
+    std::string                    _location;
+    std::string                    _mode{"ro"};
+    int                            _interval_ms{1000};
+    bool                           _loop{false};
+    std::mutex                     _mtx;
+    std::condition_variable        _cv;
+    std::atomic<bool>              _running{false};
+    std::thread                    _worker;
 };
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(
-    UniversalFdSrc, "universalfdsrc", SOLIS_PLUGIN_API_VERSION_STR,
+    SharedFdSrc, "sharedfdsrc", SOLIS_PLUGIN_API_VERSION_STR,
     "Universal source opening any filesystem or device path into an OS file descriptor (SharedFd)", "SOLIS Core Team",
     SOLIS_PROPERTY("location", "string", "\"\"", "File or device path to open"),
     SOLIS_PROPERTY("mode", "string", "\"ro\"", "Open flags mode: ro (O_RDONLY), rw (O_RDWR), wo (O_WRONLY)"),

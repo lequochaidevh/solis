@@ -10,24 +10,24 @@ Instead of copying large payloads (camera frames, DMA-BUF handles, tensors, or f
 
 ```text
 Process A (Producer)                                        Process B (Consumer)
-┌────────────────┐     ┌────────────────────┐               ┌────────────────────┐     ┌─────────────────┐
-│ universalfdsrc │────▶│ unixfdsocketsink   │══(SCM_RIGHTS)══▶│ unixfdsocketsrc    │────▶│ universalfdsink │
-│ (open path->fd)│     │ (AF_UNIX server)   │  48B header   │ (AF_UNIX client)   │     │ (pread -> out)  │
-└────────────────┘     └────────────────────┘  + raw FD     └────────────────────┘     └─────────────────┘
+┌────────────────┐     ┌────────────────────┐                 ┌────────────────────┐     ┌─────────────────┐
+│ sharedfdsrc    │────▶│ usockfdsink        │══(SCM_RIGHTS)══▶│ usockfdsrc         │────▶│ universalfdsink │
+│ (open path->fd)│     │ (AF_UNIX server)   │  48B header     │ (AF_UNIX client)   │     │ (pread -> out)  │
+└────────────────┘     └────────────────────┘  + raw FD       └────────────────────┘     └─────────────────┘
 ```
 
 ### Key Features
 
 * **RAII Lifecycle Management (`solis::SharedFd`)**: Automatically calls `close(fd)` only when the last `Packet` reference across all `tee` / `router` branches is destroyed.
-* **Zero Payload Bytes Over Socket**: `unixfdsocketsink` transmits a fixed control header (`SolisUnixFdMsg`) alongside the kernel file descriptor via `sendmsg` + `SCM_RIGHTS`.
+* **Zero Payload Bytes Over Socket**: `usockfdsink` transmits a fixed control header (`SolisUnixFdMsg`) alongside the kernel file descriptor via `sendmsg` + `SCM_RIGHTS`.
 * **Non-Destructive Multi-Branch Reads**: `universalfdsink` uses `pread(..., offset=0)` so multiple parallel downstream branches can inspect the same file descriptor without mutating the kernel file offset.
-* **Auto-Reconnect Receiver**: `unixfdsocketsrc` automatically retries connecting to `location` until the producer socket becomes available.
+* **Auto-Reconnect Receiver**: `usockfdsrc` automatically retries connecting to `location` until the producer socket becomes available.
 
 ---
 
 ## 2. Plugin Reference
 
-### 2.1 `universalfdsrc` (`plugins/core-elements/universalfdsrc.cpp`)
+### 2.1 `sharedfdsrc` (`plugins/core-elements/sharedfdsrc.cpp`)
 
 Opens any Linux filesystem or device path (`/etc/...`, `/tmp/...`, `/dev/video0`, `/dev/dma_heap/...`) and emits `ipc.fd` packets containing `solis::SharedFd`.
 
@@ -51,7 +51,7 @@ Reads bytes from incoming `solis::SharedFd` packets via `pread()` and writes the
 
 ---
 
-### 2.3 `unixfdsocketsink` (`plugins/io-unix/unixfdsocketsink.cpp`)
+### 2.3 `usockfdsink` (`plugins/io-unix/usockfdsink.cpp`)
 
 Binds a `SOCK_SEQPACKET` Unix Domain Socket server and transfers incoming `solis::SharedFd` (or raw `int` FD) packets to a connected peer via `SCM_RIGHTS`.
 
@@ -61,9 +61,9 @@ Binds a `SOCK_SEQPACKET` Unix Domain Socket server and transfers incoming `solis
 
 ---
 
-### 2.4 `unixfdsocketsrc` (`plugins/io-unix/unixfdsocketsrc.cpp`)
+### 2.4 `usockfdsrc` (`plugins/io-unix/usockfdsrc.cpp`)
 
-Connects to a `unixfdsocketsink` Unix Domain Socket, receives file descriptors via `SCM_RIGHTS`, wraps them in `solis::SharedFd`, and pushes them downstream.
+Connects to a `usockfdsink` Unix Domain Socket, receives file descriptors via `SCM_RIGHTS`, wraps them in `solis::SharedFd`, and pushes them downstream.
 
 | Property | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -76,39 +76,10 @@ Connects to a `unixfdsocketsink` Unix Domain Socket, receives file descriptors v
 ### Inspect Plugin Metadata
 
 ```bash
-./build/tools/solis-inspect universalfdsrc
-./build/tools/solis-inspect universalfdsink
-./build/tools/solis-inspect unixfdsocketsink
-./build/tools/solis-inspect unixfdsocketsrc
-```
-
-### Cross-Process File Descriptor Transfer
-
-**Terminal 1 (Receiver — prints received FD contents to stdout):**
-
-```bash
-SOLIS_LOG_LEVEL=info ./build/tools/solis-launch \
-  "unixfdsocketsrc location=/tmp/solis_fd.sock ! universalfdsink"
-```
-
-**Terminal 2 (Sender — opens file periodically and passes FD across processes):**
-
-```bash
-echo "Hello from SOLIS Zero-Copy FD IPC" > /tmp/solis_demo.txt
-
-SOLIS_LOG_LEVEL=info ./build/tools/solis-launch \
-  "universalfdsrc location=/tmp/solis_demo.txt loop=true interval-ms=1000 ! unixfdsocketsink location=/tmp/solis_fd.sock"
-```
-
-### Multi-Branch Zero-Copy Inspection (`tee`)
-
-A single received file descriptor can be shared across parallel branches safely:
-
-```bash
-SOLIS_LOG_LEVEL=info ./build/tools/solis-launch \
-  "unixfdsocketsrc location=/tmp/solis_fd.sock ! tee name=t \
-   t. ! identity silent=false \
-   t. ! universalfdsink location=/tmp/solis_copy.txt"
+./tools/solis-inspect sharedfdsrc
+./tools/solis-inspect sharedfdconv
+./tools/solis-inspect usockfdsink
+./tools/solis-inspect usockfdsrc
 ```
 
 ---
@@ -136,17 +107,21 @@ if (auto rx_fd = pkt->get<solis::SharedFd>()) {
 
 **Terminal 1**
 ```sh
-# SOLIS_LOG_LEVEL=info ./tools/solis-launch unixfdsocketsrc ! identity silent=false
-SOLIS_LOG_LEVEL=info ./tools/solis-launch  unixfdsocketsrc ! universalfdsink output=console
+./external/simulation/rennode-launch.sh duplex_fw
 ```
 
 **Terminal 2**
 ```sh
-SOLIS_LOG_LEVEL=info ./tools/solis-launch universalfdsrc location=/tmp/universal_cat_file.txt loop=true interval-ms=1000 ! unixfdsocketsink
+SOLIS_LOG_LEVEL=info ./tools/solis-launch --stats=1000 \
+  serialsrc device=/tmp/ttyV0 baudrate=115200 location=./examples/uart_src.json ! \
+  tee name=branch_a \
+  branch_a. ! queue ! rulemap location=./examples/temperature_control.json ! \
+  serialsink device=/tmp/ttyV0 baudrate=115200 location=./examples/uart_sink.json \
+  branch_a. ! queue ! sharedfdconv ! usockfdsink socket-path=/tmp/solis_serial_sfd.sock
 ```
 
 **Terminal 3**
 ```sh
-echo "Universal FD Dummy Test - Author: DevH" > /tmp/universal_cat_file.txt
-echo "Universal FD Dummy Test - Date: 13-12-2026" >> /tmp/universal_cat_file.txt
+./tools/solis-launch --stats=1000 \
+  usockfdsrc socket-path=/tmp/solis_serial_sfd.sock ! sharedfdconv type=text/plain ! consolesink
 ```

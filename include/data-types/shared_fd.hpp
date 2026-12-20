@@ -5,7 +5,7 @@
 
 namespace solis {
 
-// RAII wrapper for OS file descriptors (files, devices, DMA-BUF, sockets, memfd)
+// RAII wrapper for a transferred OS file descriptor (DMA-BUF, file, socket, etc.)
 struct SharedFd {
     int      fd{-1};
     uint64_t meta_size{0};
@@ -41,4 +41,23 @@ struct SharedFd {
     }
 };
 
+namespace ipc {
+
+    constexpr uint32_t kSolisUnixFdMagic   = 0x534C4644;  // "SLFD"
+    constexpr uint8_t  kSolisUnixFdVersion = 1;
+    constexpr size_t   kMaxTypeNameLen     = 128;
+
+    struct SolisUnixFdMsg {
+        uint32_t magic;
+        uint8_t  version;
+        uint8_t  reserved[1];
+        uint16_t type_len;
+        uint64_t meta_size;
+        uint64_t timestamp_ns;
+        char     type_name[kMaxTypeNameLen];
+    };
+
+    static_assert(sizeof(SolisUnixFdMsg) == 152, "Unexpected padding in SolisUnixFdMsg");
+
+}  // namespace ipc
 }  // namespace solis
