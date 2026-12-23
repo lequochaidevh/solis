@@ -1,27 +1,30 @@
 #include "plugin/plugin_abi.hpp"
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
+#include <cstring>
 #include <fstream>
 #include <mutex>
+#include <shared_mutex>
 #include <sstream>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include <mutex>
 
 class Router : public solis::Element {
  public:
     explicit Router(std::string name) : Element(std::move(name)) {
         set_property("routes", "");
-        set_property("config", "");
+        set_property("location", "");
     }
 
     // Allocate a new input pad for each upstream link (sink_0, sink_1, ...)
     std::shared_ptr<solis::SinkPad> request_sink_pad(const std::string& name_prefix = "sink") override {
         if (name_prefix != "sink") {
-            std::unique_lock<std::mutex> lock(_route_mutex);
+            std::unique_lock<std::shared_mutex> lock(_route_mutex);
             if (auto it = _sink_pads.find(name_prefix); it != _sink_pads.end()) {
                 return it->second;
             }
@@ -32,7 +35,7 @@ class Router : public solis::Element {
 
     // Allocate an output pad by name ("src_0", "default") or directly by type ("compo.module0")
     std::shared_ptr<solis::SrcPad> request_src_pad(const std::string& name_prefix = "src") override {
-        std::unique_lock<std::mutex> lock(_route_mutex);
+        std::unique_lock<std::shared_mutex> lock(_route_mutex);
 
         std::string pad_name = name_prefix;
         std::string target_type;
@@ -61,8 +64,10 @@ class Router : public solis::Element {
 
         if (!target_type.empty()) {
             _type_routes.emplace_back(solis::TypeDescriptor(target_type), src);
+            _route_cache.clear();
         } else if (pad_name == "default") {
             _default_pad = src;
+            _route_cache.clear();
         }
 
         return src;
@@ -71,9 +76,9 @@ class Router : public solis::Element {
  protected:
     void on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "routes" && !value.empty()) {
-            parse_statements(value, true);
-        } else if (key == "config" && !value.empty()) {
-            load_config_file(value);
+            parse_inline_routes(value);
+        } else if ((key == "location" || key == "config") && !value.empty()) {
+            load_json_file(value);
         }
     }
 
@@ -85,7 +90,6 @@ class Router : public solis::Element {
         return s.substr(first, last - first + 1);
     }
 
-    // Split string by delimiter at top-level only (ignoring delimiters inside {...})
     static std::vector<std::string> split_top_level(const std::string& str, char delim) {
         std::vector<std::string> parts;
         std::string              current;
@@ -111,15 +115,12 @@ class Router : public solis::Element {
         return parts;
     }
 
-    // Multi-level nested brace expansion:
-    // "compo.{module0,module{1,2}.{raw,fmt}}" -> 5 distinct strings
     static std::vector<std::string> expand_braces(const std::string& expr) {
         size_t open_pos = expr.find('{');
         if (open_pos == std::string::npos) {
             return {expr};
         }
 
-        // Find matching closing '}' for the first '{'
         int    depth     = 0;
         size_t close_pos = std::string::npos;
         for (size_t i = open_pos; i < expr.size(); ++i) {
@@ -135,7 +136,7 @@ class Router : public solis::Element {
         }
 
         if (close_pos == std::string::npos) {
-            return {expr};  // Unmatched brace fallback
+            return {expr};
         }
 
         std::string prefix = expr.substr(0, open_pos);
@@ -151,7 +152,6 @@ class Router : public solis::Element {
         return results;
     }
 
-    // Resolve "@group_name" aliases and expand nested braces
     std::vector<std::string> resolve_tokens(const std::string& raw_expr) const {
         std::vector<std::string> out;
         for (const auto& token : split_top_level(raw_expr, '|')) {
@@ -169,14 +169,10 @@ class Router : public solis::Element {
     }
 
     std::shared_ptr<solis::SinkPad> create_new_sink_pad() {
-        std::unique_lock<std::mutex> lock(_route_mutex);
-        uint32_t                     idx      = _sink_counter++;
-        std::string                  pad_name = "sink_" + std::to_string(idx);
-        auto                         sink     = create_named_sink_pad_locked(pad_name);
-        if (idx == 0) {
-            _sink_pads["sink"] = sink;
-        }
-        return sink;
+        std::unique_lock<std::shared_mutex> lock(_route_mutex);
+        uint32_t                            idx      = _sink_counter++;
+        std::string                         pad_name = "sink_" + std::to_string(idx);
+        return create_named_sink_pad_locked(pad_name);
     }
 
     std::shared_ptr<solis::SinkPad> create_named_sink_pad_locked(const std::string& pad_name) {
@@ -186,42 +182,111 @@ class Router : public solis::Element {
         return sink;
     }
 
-    void load_config_file(const std::string& file_path) {
-        std::ifstream file(file_path);
-        if (!file.is_open()) {
-            post_message(solis::MessageType::ERROR, "Cannot open router config file: " + file_path,
-                         "router.cpp:load_config_file", errno);
-            return;
-        }
+    void bind_rule_locked(const std::vector<std::string>& type_list, const std::vector<std::string>& out_list) {
+        for (const auto& out_name : out_list) {
+            if (out_name.empty()) continue;
 
-        {
-            std::unique_lock<std::mutex> lock(_route_mutex);
-            _type_routes.clear();
-            _named_groups.clear();
-        }
+            auto src = get_src_pad(out_name);
+            if (!src) {
+                solis::TypeDescriptor caps = (type_list.size() == 1 && type_list[0] != "*")
+                                                 ? solis::TypeDescriptor(type_list[0])
+                                                 : solis::TypeDescriptor("any");
+                src = std::make_shared<solis::SrcPad>(out_name, caps, this);
+                add_src_pad(src);
+            }
 
-        std::string line;
-        while (std::getline(file, line)) {
-            auto comment_pos = line.find('#');
-            if (comment_pos != std::string::npos) {
-                line = line.substr(0, comment_pos);
+            for (const auto& type_name : type_list) {
+                if (type_name.empty()) continue;
+                if (type_name == "*" || out_name == "default") {
+                    _default_pad = src;
+                } else {
+                    _type_routes.emplace_back(solis::TypeDescriptor(type_name), src);
+                }
             }
-            if (trim(line).empty()) {
-                continue;
-            }
-            parse_statements(line, false);
         }
     }
 
-    // Parse statements separated by ';':
-    //   1) Group definition: "@group = compo.{m0,m{1,2}}"
-    //   2) Route mapping:    "@group | telemetry.* : src_{0,1}"
-    void parse_statements(const std::string& raw_input, bool clear_existing) {
-        std::unique_lock<std::mutex> lock(_route_mutex);
-        if (clear_existing) {
+    void load_json_file(const std::string& file_path) {
+        std::ifstream ifs(file_path);
+        if (!ifs.is_open()) {
+            const int err = errno;
+            post_message(solis::MessageType::ERROR, "router: failed to open '" + file_path + "': " + std::strerror(err),
+                         file_path, err);
+            return;
+        }
+
+        try {
+            const nlohmann::json root = nlohmann::json::parse(ifs);
+            if (!root.is_object()) {
+                post_message(solis::MessageType::ERROR, "router: root JSON must be an object", file_path, EINVAL);
+                return;
+            }
+
+            std::unique_lock<std::shared_mutex> lock(_route_mutex);
             _type_routes.clear();
             _named_groups.clear();
+            _route_cache.clear();
+            _default_pad.reset();
+
+            // 1. Optional "groups": { "grp_name": ["topic.a", "topic.{b,c}"] }
+            if (root.contains("groups") && root["groups"].is_object()) {
+                for (const auto& [raw_grp, val] : root["groups"].items()) {
+                    std::string grp_name = trim(raw_grp);
+                    if (grp_name.empty()) continue;
+                    if (grp_name.front() != '@') grp_name = "@" + grp_name;
+
+                    std::vector<std::string> members;
+                    if (val.is_string()) {
+                        members = resolve_tokens(val.get<std::string>());
+                    } else if (val.is_array()) {
+                        for (const auto& elem : val) {
+                            if (elem.is_string()) {
+                                auto expanded = resolve_tokens(elem.get<std::string>());
+                                members.insert(members.end(), expanded.begin(), expanded.end());
+                            }
+                        }
+                    }
+                    _named_groups[std::move(grp_name)] = std::move(members);
+                }
+            }
+
+            // 2. "routes": { "@grp_name": "src_0", "sensor.*": ["src_1", "src_2"] }
+            if (!root.contains("routes") || !root["routes"].is_object()) {
+                post_message(solis::MessageType::ERROR, "router: 'routes' object is required in JSON", file_path,
+                             EINVAL);
+                return;
+            }
+
+            for (const auto& [topic_expr, target_val] : root["routes"].items()) {
+                const auto               type_list = resolve_tokens(topic_expr);
+                std::vector<std::string> out_list;
+
+                if (target_val.is_string()) {
+                    out_list = resolve_tokens(target_val.get<std::string>());
+                } else if (target_val.is_array()) {
+                    for (const auto& pad_item : target_val) {
+                        if (pad_item.is_string()) {
+                            auto expanded = resolve_tokens(pad_item.get<std::string>());
+                            out_list.insert(out_list.end(), expanded.begin(), expanded.end());
+                        }
+                    }
+                }
+
+                bind_rule_locked(type_list, out_list);
+            }
+        } catch (const std::exception& ex) {
+            post_message(solis::MessageType::ERROR, std::string("router: JSON parse error: ") + ex.what(), file_path,
+                         EINVAL);
         }
+    }
+
+    // Inline DSL support for quick CLI one-liners: routes="@grp=a|b; @grp:src_0; *:default"
+    void parse_inline_routes(const std::string& raw_input) {
+        std::unique_lock<std::shared_mutex> lock(_route_mutex);
+        _type_routes.clear();
+        _named_groups.clear();
+        _route_cache.clear();
+        _default_pad.reset();
 
         std::string input = trim(raw_input);
         if (input.size() >= 2 && input.front() == '"' && input.back() == '"') {
@@ -229,62 +294,34 @@ class Router : public solis::Element {
         }
 
         for (const auto& stmt : split_top_level(input, ';')) {
-            // Case 1: Named group definition "@name = expr"
             auto eq_pos = stmt.find('=');
             if (eq_pos != std::string::npos) {
                 std::string group_name = trim(stmt.substr(0, eq_pos));
                 std::string group_expr = trim(stmt.substr(eq_pos + 1));
                 if (!group_name.empty()) {
-                    if (group_name.front() != '@') {
-                        group_name = "@" + group_name;
-                    }
+                    if (group_name.front() != '@') group_name = "@" + group_name;
                     _named_groups[group_name] = resolve_tokens(group_expr);
                 }
                 continue;
             }
 
-            // Case 2: Route rule "types : out_pads"
             auto colon_pos = stmt.find(':');
-            if (colon_pos == std::string::npos) {
-                continue;
-            }
+            if (colon_pos == std::string::npos) continue;
 
-            auto type_list = resolve_tokens(stmt.substr(0, colon_pos));
-            auto out_list  = resolve_tokens(stmt.substr(colon_pos + 1));
-
-            for (const auto& out_name : out_list) {
-                auto src = get_src_pad(out_name);
-                if (!src) {
-                    solis::TypeDescriptor caps = (type_list.size() == 1 && type_list[0] != "*")
-                                                     ? solis::TypeDescriptor(type_list[0])
-                                                     : solis::TypeDescriptor("any");
-                    src = std::make_shared<solis::SrcPad>(out_name, caps, this);
-                    add_src_pad(src);
-                }
-
-                for (const auto& type_name : type_list) {
-                    if (type_name == "*" || out_name == "default") {
-                        _default_pad = src;
-                    } else {
-                        _type_routes.emplace_back(solis::TypeDescriptor(type_name), src);
-                    }
-                }
-            }
+            bind_rule_locked(resolve_tokens(stmt.substr(0, colon_pos)), resolve_tokens(stmt.substr(colon_pos + 1)));
         }
     }
+
     void route_packet(const solis::PacketPtr& pkt) {
-        if (!pkt) {
-            return;
-        }
+        if (!pkt) return;
 
         const uint64_t type_id = pkt->type().id;
 
-        // 1. FAST PATH: Concurrent read lock + O(1) hash lookup by FNV-1a type_id
+        // 1. FAST PATH: Lock-free concurrent shared_lock + O(1) FNV-1a lookup
         {
-            std::unique_lock<std::mutex> read_lock(_route_mutex);
-            auto                         cache_it = _route_cache.find(type_id);
+            std::shared_lock<std::shared_mutex> read_lock(_route_mutex);
+            auto                                cache_it = _route_cache.find(type_id);
             if (cache_it != _route_cache.end()) {
-                // Zero heap allocation, zero string matching, zero atomic ref-count
                 for (solis::SrcPad* pad : cache_it->second) {
                     pad->push(pkt);
                 }
@@ -292,15 +329,11 @@ class Router : public solis::Element {
             }
         }
 
-        // 2. SLOW PATH (Cache Miss - runs only ONCE per unique topic type)
+        // 2. SLOW PATH (Cache Miss - runs once per unique topic type)
         std::vector<solis::SrcPad*> resolved_pads;
-
-        bool just_cached = false;
         {
-            std::unique_lock<std::mutex> write_lock(_route_mutex);
-
-            // Double-check in case another thread populated this type_id while waiting
-            auto cache_it = _route_cache.find(type_id);
+            std::unique_lock<std::shared_mutex> write_lock(_route_mutex);
+            auto                                cache_it = _route_cache.find(type_id);
             if (cache_it != _route_cache.end()) {
                 resolved_pads = cache_it->second;
             } else {
@@ -310,36 +343,22 @@ class Router : public solis::Element {
                         resolved_pads.push_back(out_pad.get());
                     }
                 }
-
                 if (resolved_pads.empty() && _default_pad) {
                     resolved_pads.push_back(_default_pad.get());
                 }
-
                 _route_cache.emplace(type_id, resolved_pads);
-                just_cached = true;
             }
         }
 
-        if (just_cached) {
-            post_message(solis::MessageType::INFO, "Cached route for type='" + pkt->type().name + "' -> " +
-                                                       std::to_string(resolved_pads.size()) + " pad(s)");
-        }
-
-        // Forward packet outside write lock
         for (solis::SrcPad* pad : resolved_pads) {
             pad->push(pkt);
         }
     }
 
-    void invalidate_route_cache() {
-        std::unique_lock<std::mutex> lock(_route_mutex);
-        _route_cache.clear();
-    }
-
     uint32_t                                                                      _sink_counter{0};
     uint32_t                                                                      _src_counter{0};
     std::unordered_map<std::string, std::vector<std::string>>                     _named_groups;
-    std::mutex                                                                    _route_mutex;
+    mutable std::shared_mutex                                                     _route_mutex;
     std::unordered_map<uint64_t, std::vector<solis::SrcPad*>>                     _route_cache;
     std::vector<std::pair<solis::TypeDescriptor, std::shared_ptr<solis::SrcPad>>> _type_routes;
     std::shared_ptr<solis::SrcPad>                                                _default_pad;
@@ -347,7 +366,7 @@ class Router : public solis::Element {
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(
     Router, "router", SOLIS_PLUGIN_API_VERSION_STR,
-    "Many-to-many topic router with hierarchical wildcard rules and @group aliases", "SOLIS Core Team",
-    SOLIS_PROPERTY("routes", "string", "\"\"",
-                   "Inline routing DSL rules (e.g., \"compo.{module0,module1} -> src_0; * -> default\")"),
-    SOLIS_PROPERTY("config", "string", "\"\"", "Filesystem path to an external routing configuration file"))
+    "Many-to-many topic router with O(1) cache, wildcard/brace rules, and JSON location config", "SOLIS Core Team",
+    SOLIS_PROPERTY("routes", "string", "",
+                   "Inline routing DSL rules (e.g., \"compo.{module0,module1}:src_0; *:default\")"),
+    SOLIS_PROPERTY("location", "string", "", "Filesystem path to a JSON routing configuration file"))

@@ -121,7 +121,7 @@ flowchart LR
 ```mermaid
 flowchart LR
     n0_src_fast(["<b>timersrc<br>src_fast</b><br/>interval_ms=100<br/>message=FastSensor"])
-    n1_r{{"<b>router<br>r</b><br/>config=./examples/router.conf"}}
+    n1_r{{"<b>router<br>r</b><br/>config=./examples/router.json"}}
     n2_src_slow(["<b>timersrc<br>src_slow</b><br/>interval_ms=300<br/>message=SlowSensor"])
     n3_queue_3("<b>queue_3</b>")
     n4_proc_a("<b>identity<br>proc_a</b>")

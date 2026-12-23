@@ -11,9 +11,9 @@ int main(int argc, char* argv[]) {
     EXAMPLE_LOG("Many-to-Many Router Pipeline Example (2 Sources -> Router -> 2 Branches)");
 
     solis::PluginManager::instance().load_default_paths();
-    // Resolve router.conf next to the executable binary regardless of current working directory
+    // Resolve router.json next to the executable binary regardless of current working directory
     std::filesystem::path exe_dir  = std::filesystem::weakly_canonical(argv[0]).parent_path();
-    std::string           conf_str = (exe_dir / "router.conf").string();
+    std::string           conf_str = (exe_dir / "router.json").string();
 
     // Pipeline description:
     // 1. Two independent timer sources (src_fast, src_slow) feed into the same router

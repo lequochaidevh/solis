@@ -1,0 +1,20 @@
+{
+  "groups": {
+    "text_group": "text/{plain,json}",
+    "compo_group": "compo.{module0,module{1,2}}",
+    "telemetry": [
+      "sensor.temp",
+      "sensor.imu.{accel,gyro}",
+      "sensor.uart"
+    ],
+    "alerts": "alarm.{critical,warning}"
+  },
+  "routes": {
+    "@text_group": "src_0",
+    "@compo_group": "src_1",
+    "@telemetry": "src_0",
+    "@alerts": ["src_0", "src_1"],
+    "ctrl.*": "src_1",
+    "*": "default"
+  }
+}
