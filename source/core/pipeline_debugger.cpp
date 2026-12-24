@@ -58,7 +58,7 @@ std::string Pipeline::to_mermaid(const std::string& direction, bool include_prop
         std::string display_title = elem->name();
         const auto& tname         = elem->type_name();
         if (!tname.empty() && display_title != tname && display_title.rfind(tname + "_", 0) != 0) {
-            display_title = tname + "<br>" + display_title;
+            display_title = tname + " <br>" + display_title;
         }
         std::string label = "<b>" + escape_mermaid_label(display_title) + "</b>";
 

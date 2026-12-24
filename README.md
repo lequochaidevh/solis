@@ -55,6 +55,7 @@ Deliver a core set of built-in plugins and a clean C++17 SDK for third-party ext
 solis/
 ├── CMakeLists.txt              # Root CMake build configuration (C++17)
 ├── include/
+    ├── data-types/             # Meta data type
 │   └── core/                   # Public headers (Packet, Element, Pad, Pipeline, Bus)
 ├── src/
 │   └── core/                   # Core framework implementation (libsolis)
@@ -63,7 +64,7 @@ solis/
 │   └── solis-inspect/          # CLI plugin registry inspector
 ├── plugins/                    # Official built-in plugins (.so)
 │   ├── core-elements/          # queue, tee, identity, type-router
-│   └── io-net/                 # file, tcp, udp sources and sinks
+│   └── io/                     # hardware protocol, share fd, udp: sources and sinks
 ├── examples/                   # Sample C++ applications & custom plugin templates
 └── tests/                      # Unit and integration tests
 ```
@@ -91,33 +92,16 @@ cmake --build . -j\$(nproc)
 
 ### Inspecting Available Plugins
 ```bash
-./bin/solis-inspect
-./bin/solis-inspect router
+./tools/solis-inspect
+./tools/solis-inspect router
 ```
 
 ### Running a Pipeline via CLI
 ```bash
-./bin/solis-launch timersrc name=src interval_ms=400 message=FromUserApp ! queue ! identity ! consolesink
+./tools/solis-launch timersrc name=src interval_ms=400 message=FromUserApp ! queue ! identity ! consolesink
 ```
 
 ## 6. Debugger (Sample)
-```mermaid
-flowchart LR
-    n0_serialsrc_0(["<b>serialsrc_0</b><br/>device=/tmp/ttyV0<br/>location=./examples/uart_src.json<br/>baudrate=115200"])
-    n1_branch_a{{"<b>tee<br>branch_a</b>"}}
-    n2_queue_2("<b>queue_2</b>")
-    n3_rulemap_3("<b>rulemap_3</b><br/>location=./examples/temperature_control.json")
-    n4_serialsink_4(["<b>serialsink_4</b><br/>device=/tmp/ttyV0<br/>location=./examples/uart_sink.json<br/>baudrate=115200"])
-    n5_queue_5("<b>queue_5</b>")
-    n6_consolesink_6(["<b>consolesink_6</b><br/>format=auto<br/>max-bytes=256"])
-
-    n0_serialsrc_0 --> n1_branch_a
-    n1_branch_a -->|"src_0"| n2_queue_2
-    n1_branch_a -->|"src_1"| n5_queue_5
-    n2_queue_2 --> n3_rulemap_3
-    n3_rulemap_3 --> n4_serialsink_4
-    n5_queue_5 --> n6_consolesink_6
-```
 ```mermaid
 flowchart LR
     n0_src_fast(["<b>timersrc<br>src_fast</b><br/>interval_ms=100<br/>message=FastSensor"])
@@ -137,6 +121,11 @@ flowchart LR
     n4_proc_a --> n5_sink_a
     n6_proc_b --> n7_sink_b
 ```
+**Web Dashboard**
+```sh
+python3 bindings/python/dashboard.py
+```
+
 ---
 
 ## 6. License

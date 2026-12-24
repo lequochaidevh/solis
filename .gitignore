@@ -2,3 +2,4 @@ build/
 ignore/
 .vscode/
 hw-sim-build/
+__pycache__/
