@@ -7,18 +7,22 @@ class TimerSrc : public solis::Element {
  public:
     explicit TimerSrc(std::string name) : Element(std::move(name)) {
         add_src_pad(std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("text/plain"), this));
-        set_property("interval_ms", "500");
+        set_property("interval-ms", "500");
         set_property("message", "ping");
     }
 
     ~TimerSrc() override { set_state(solis::State::SOLIS_NULL); }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
-        if (key == "interval_ms")
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+        if (key == "interval-ms") {
             _interval_ms = std::stoi(value);
-        else if (key == "message")
+            return solis::PropertyError::Success;
+        } else if (key == "message") {
             _message = value;
+            return solis::PropertyError::Success;
+        }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(solis::State old_s, solis::State new_s) override {
@@ -50,5 +54,5 @@ class TimerSrc : public solis::Element {
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(
     TimerSrc, "timersrc", SOLIS_PLUGIN_API_VERSION_STR, "Periodic text packet generator", "SOLIS Core Team",
-    SOLIS_PROPERTY("interval_ms", "int", "1000", "Interval between generated packets in milliseconds"),
+    SOLIS_PROPERTY("interval-ms", "int", "1000", "Interval between generated packets in milliseconds"),
     SOLIS_PROPERTY("message", "string", "\"ping\"", "Base text payload emitted on each timer tick"))

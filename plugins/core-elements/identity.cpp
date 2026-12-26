@@ -18,10 +18,12 @@ class Identity : public solis::Element {
     }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "silent") {
             _silent = (value == "true" || value == "1");
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
  private:

@@ -24,8 +24,17 @@ std::shared_ptr<SinkPad> Element::get_sink_pad(const std::string& name) {
 }
 
 void Element::set_property(const std::string& key, const std::string& value) {
+    PropertyError err = on_property_changed(key, value);
+    if (err != PropertyError::Success) {
+        _prop_error = err;
+
+        _prop_error_msg += (err == PropertyError::UnkownKey)
+                               ? "\nUnknown property '" + key + "' on '" + type_name() + "'"
+                               : "\nInvalid value '" + value + "' for property '" + key + "' on '" + type_name() + "'";
+        post_message(MessageType::ERROR, _prop_error_msg, "", static_cast<int>(err));
+        return;
+    }
     _properties[key] = value;
-    on_property_changed(key, value);
 }
 
 std::string Element::get_property(const std::string& key, const std::string& default_val) const {
@@ -45,7 +54,12 @@ std::shared_ptr<SrcPad> Element::request_src_pad(const std::string& name_prefix)
 
 std::shared_ptr<SinkPad> Element::request_sink_pad(const std::string& name_prefix) { return get_sink_pad(name_prefix); }
 
-void Element::set_bus(const BusPtr& bus) { _bus = bus; }
+void Element::set_bus(const BusPtr& bus) {
+    _bus = bus;
+    if (_prop_error != PropertyError::Success && !_prop_error_msg.empty()) {
+        post_message(MessageType::ERROR, _prop_error_msg, "", static_cast<int>(_prop_error));
+    }
+}
 
 void Element::post_message(MessageType type, const std::string& text, const std::string& debug, int code) {
     if (auto bus = _bus.lock()) {

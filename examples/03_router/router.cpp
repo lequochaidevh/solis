@@ -21,11 +21,11 @@ int main(int argc, char* argv[]) {
     // 3. Branch 1 (src_0) passes through queue + identity (proc_a) -> consolesink (sink_a)
     // 4. Branch 2 (src_1) passes through identity (proc_b) -> consolesink (sink_b)
     const std::string pipeline_desc =
-        "timersrc name=src_fast interval_ms=100 message=FastSensor ! "
+        "timersrc name=src_fast interval-ms=100 message=FastSensor ! "
         "router name=r config=\"" +
         conf_str +
         "\" "
-        "timersrc name=src_slow interval_ms=300 message=SlowSensor ! r. "
+        "timersrc name=src_slow interval-ms=300 message=SlowSensor ! r. "
         "r.src_0 ! queue ! identity name=proc_a ! consolesink name=sink_a "
         "r.src_1 ! identity name=proc_b ! consolesink name=sink_b";
 

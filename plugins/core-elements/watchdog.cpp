@@ -31,16 +31,21 @@ class Watchdog : public Element {
     ~Watchdog() override { stop_monitor(); }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
-        if (key == "timeout-ms" || key == "timeout_ms") {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+        if (key == "timeout-ms") {
             try {
                 int ms = std::stoi(value);
-                if (ms > 0) _timeout_ms = ms;
+                if (ms > 0) {
+                    _timeout_ms = ms;
+                    return solis::PropertyError::Success;
+                }
             } catch (...) {
             }
         } else if (key == "fatal") {
             _fatal = (value == "true" || value == "1");
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(State old_s, State new_s) override {

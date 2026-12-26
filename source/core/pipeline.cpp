@@ -104,6 +104,17 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
     auto& pm   = PluginManager::instance();
     auto  pipe = std::make_shared<Pipeline>("solis_pipeline");
 
+    auto bus = pipe->get_bus();
+
+    // Push Watch: prints log immediately on the posting thread with zero queue latency
+    auto watch_id = bus->add_watch(
+        [](const solis::MessagePtr& msg) -> bool {
+            if (!msg) return true;
+            LogConfig::instance().print_bus_message(*msg);
+            return true;  // Keep watch active
+        },
+        solis::MessageType::ANY);
+
     for (size_t i = 0; i < specs.size(); ++i) {
         const auto& spec      = specs[i];
         std::string inst_name = spec.alias.empty() ? (spec.type + "_" + std::to_string(i)) : spec.alias;
@@ -137,6 +148,8 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
             return set_err("Failed to link " + src_elem->name() + " -> " + dst_elem->name());
         }
     }
+
+    bus->remove_watch(watch_id);
 
     return pipe;
 }

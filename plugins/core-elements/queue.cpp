@@ -30,8 +30,8 @@ class Queue : public solis::Element {
     ~Queue() override { set_state(solis::State::SOLIS_NULL); }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
-        if (key == "max_size") {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+        if (key == "max-size") {
             try {
                 size_t parsed = static_cast<size_t>(std::stoull(value));
                 {
@@ -39,8 +39,10 @@ class Queue : public solis::Element {
                     _max_size = parsed;
                 }
                 _cv_not_full.notify_all();
+                return solis::PropertyError::Success;
             } catch (const std::exception&) {
-                post_message(solis::MessageType::ERROR, "Invalid max_size value: " + value);
+                post_message(solis::MessageType::ERROR, "Invalid max-size value: " + value);
+                return solis::PropertyError::InvalidValue;
             }
         } else if (key == "leaky") {
             LeakyMode mode;
@@ -53,7 +55,7 @@ class Queue : public solis::Element {
             } else {
                 post_message(solis::MessageType::ERROR,
                              "Invalid leaky mode '" + value + "' (expected: none, upstream, downstream)");
-                return;
+                return solis::PropertyError::InvalidValue;
             }
 
             {
@@ -61,7 +63,9 @@ class Queue : public solis::Element {
                 _leaky = mode;
             }
             _cv_not_full.notify_all();
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(solis::State old_s, solis::State new_s) override {
@@ -146,6 +150,6 @@ class Queue : public solis::Element {
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(
     Queue, "queue", SOLIS_PLUGIN_API_VERSION_STR, "Thread-decoupling bounded packet queue", "SOLIS Core Team",
-    SOLIS_PROPERTY("max_size", "uint64", "1024", "Maximum number of buffered packets (0 = unbounded)"),
+    SOLIS_PROPERTY("max-size", "uint64", "1024", "Maximum number of buffered packets (0 = unbounded)"),
     SOLIS_PROPERTY("leaky", "string", "\"none\"",
                    "Behavior when full: \"none\" (block), \"upstream\" (drop newest), \"downstream\" (drop oldest)"))

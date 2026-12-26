@@ -63,10 +63,12 @@ class SensorRigSrc : public solis::Element {
     ~SensorRigSrc() override { set_state(solis::State::SOLIS_NULL); }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
-        if (key == "interval_ms") {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+        if (key == "interval-ms") {
             _interval_ms = std::stoi(value);
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(solis::State old_s, solis::State new_s) override {
@@ -208,7 +210,7 @@ int main() {
     auto pipeline = std::make_shared<solis::Pipeline>("robotics_pipeline");
 
     auto sensor_src = std::make_shared<SensorRigSrc>("rig0");
-    sensor_src->set_property("interval_ms", "1000");
+    sensor_src->set_property("interval-ms", "1000");
 
     auto router = pm.create_element("router", "topic_router");
     auto tee    = pm.create_element("tee", "imu_tee");

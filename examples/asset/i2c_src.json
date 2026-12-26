@@ -2,7 +2,7 @@
   {
     "addr": "0x48",
     "endian": "little",
-    "interval_ms": 200,
+    "interval-ms": 200,
     "type": "sensor.i2c",
     "fields": [
       { "name": "temp",   "reg": "0x00", "len": 2, "format": "u16" },
@@ -12,7 +12,7 @@
   {
     "addr": "0x49",
     "endian": "little",
-    "interval_ms": 200,
+    "interval-ms": 200,
     "type": "sensor.i2c",
     "fields": [
       { "name": "cs1_reg0", "reg": "0x00", "len": 2, "format": "u16" }

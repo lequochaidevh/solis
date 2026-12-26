@@ -23,12 +23,15 @@ class SPISrc : public Element {
         _bus.close_all();
     }
 
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "device") {
             _device = value;
+            return solis::PropertyError::Success;
         } else if (key == "location") {
             _location = value;
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(State old_s, State new_s) override {
@@ -115,8 +118,8 @@ class SPISrc : public Element {
         if (block.contains("speed_hz") && block["speed_hz"].is_number_unsigned()) {
             unit->cfg.speed_hz = std::max<uint32_t>(1000, block["speed_hz"].get<uint32_t>());
         }
-        if (block.contains("interval_ms") && block["interval_ms"].is_number_unsigned()) {
-            unit->interval_ms = std::max<uint64_t>(1, block["interval_ms"].get<uint64_t>());
+        if (block.contains("interval-ms") && block["interval-ms"].is_number_unsigned()) {
+            unit->interval_ms = std::max<uint64_t>(1, block["interval-ms"].get<uint64_t>());
         }
         if (block.contains("type") && block["type"].is_string()) {
             const std::string t = block["type"].get<std::string>();

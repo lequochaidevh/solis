@@ -22,11 +22,13 @@ class Valve : public Element {
     }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "drop") {
             const bool next = (value == "true" || value == "1");
             _drop.store(next, std::memory_order_release);
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
  private:

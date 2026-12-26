@@ -20,28 +20,22 @@ class Throttle : public Element {
                                                [this](const PacketPtr& pkt) { on_packet(pkt); }));
 
         set_property("max-fps", "10");
-        set_property("min-interval-ms", "0");
     }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
-        if (key == "max-fps" || key == "max_fps") {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+        if (key == "max-fps") {
             try {
                 double fps = std::stod(value);
                 if (fps > 0.0) {
                     _min_interval_ns.store(static_cast<uint64_t>(1e9 / fps), std::memory_order_release);
+                    return solis::PropertyError::Success;
                 }
             } catch (...) {
             }
-        } else if (key == "min-interval-ms" || key == "min_interval_ms") {
-            try {
-                double ms = std::stod(value);
-                if (ms > 0.0) {
-                    _min_interval_ns.store(static_cast<uint64_t>(ms * 1e6), std::memory_order_release);
-                }
-            } catch (...) {
-            }
+            return solis::PropertyError::InvalidValue;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(State old_s, State new_s) override {
@@ -89,10 +83,7 @@ class Throttle : public Element {
 };
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(Throttle, "throttle", SOLIS_PLUGIN_API_VERSION_STR,
-                               "Lock-free rate limiter that caps downstream packet rate by max-fps or min-interval-ms",
-                               "SOLIS Core Team",
-                               SOLIS_PROPERTY("max-fps", "float", "10", "Maximum allowed packets per second"),
-                               SOLIS_PROPERTY("min-interval-ms", "float", "0",
-                                              "Alternative minimum interval between packets in ms"))
+                               "Lock-free rate limiter that caps downstream packet rate by max-fps", "SOLIS Core Team",
+                               SOLIS_PROPERTY("max-fps", "float", "10", "Maximum allowed packets per second"))
 
 }  // namespace solis

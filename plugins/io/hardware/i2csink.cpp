@@ -25,12 +25,15 @@ class I2CSink : public Element {
         _bus.close();
     }
 
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "device") {
             _device = hw::I2CBus::normalize_device(value);
+            return solis::PropertyError::Success;
         } else if (key == "location") {
             _location = value;
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(State /*old_s*/, State new_s) override {

@@ -5,7 +5,7 @@
     "bits": 8,
     "speed_hz": 1000000,
     "endian": "little",
-    "interval_ms": 200,
+    "interval-ms": 200,
     "type": "sensor.spi.cs0",
     "fields": [
       { "name": "temp",   "reg": "80", "len": 2, "format": "u16" },
@@ -18,7 +18,7 @@
     "bits": 8,
     "speed_hz": 1000000,
     "endian": "little",
-    "interval_ms": 200,
+    "interval-ms": 200,
     "type": "sensor.spi.cs1",
     "fields": [
       { "name": "cs1_reg0", "reg": "80", "len": 2, "format": "u16" }

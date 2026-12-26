@@ -27,10 +27,12 @@ class USockFdSink : public solis::Element {
     ~USockFdSink() override { close_sockets(); }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
-        if (key == "socket-path" || key == "socket_path") {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+        if (key == "socket-path") {
             _socket_path = value;
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(solis::State old_s, solis::State new_s) override {

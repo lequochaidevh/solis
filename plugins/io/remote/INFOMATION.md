@@ -45,5 +45,5 @@ textappendtee. ! textaffixsink
 ```
 #### Server
 ```sh
-SOLIS_LOG_LEVEL=info ./tools/solis-launch timersrc interval_ms=500 message=hello_solis ! udpsink host=127.0.0.1 port=5000
+SOLIS_LOG_LEVEL=info ./tools/solis-launch timersrc interval-ms=500 message=hello_solis ! udpsink host=127.0.0.1 port=5000
 ```

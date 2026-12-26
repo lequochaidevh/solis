@@ -31,18 +31,21 @@ class UdpSink : public solis::Element {
     ~UdpSink() override { close_socket(); }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "host") {
             _host = value;
+            return solis::PropertyError::Success;
         } else if (key == "port") {
             try {
                 int p = std::stoi(value);
                 if (p > 0 && p <= 65535) {
                     _port = static_cast<uint16_t>(p);
+                    return solis::PropertyError::Success;
                 }
             } catch (...) {
             }
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(solis::State old_s, solis::State new_s) override {

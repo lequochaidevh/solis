@@ -98,7 +98,7 @@ cmake --build . -j\$(nproc)
 
 ### Running a Pipeline via CLI
 ```bash
-./tools/solis-launch timersrc name=src interval_ms=400 message=FromUserApp ! queue ! identity ! consolesink
+./tools/solis-launch timersrc name=src interval-ms=400 message=FromUserApp ! queue ! identity ! consolesink
 ```
 
 ## 6. Debugger (Sample)

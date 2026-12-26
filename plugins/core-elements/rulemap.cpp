@@ -36,10 +36,12 @@ class RuleMap : public Element {
         set_property("location", "");
     }
 
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "location") {
             _location = value;
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(State /*old_s*/, State new_s) override {
@@ -268,7 +270,7 @@ class RuleMap : public Element {
                 RuleEntry rule;
                 rule.when_expr   = trim(item.value("when", ""));
                 rule.out_type    = item.value("out_type", _default_type);
-                rule.interval_ms = std::max<int64_t>(1, item.value("interval_ms", int64_t{500}));
+                rule.interval_ms = std::max<int64_t>(1, item.value("interval-ms", int64_t{500}));
 
                 const std::string mode_str = item.value("mode", "trigger_edge");
                 if (mode_str == "until_ack") {

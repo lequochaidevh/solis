@@ -23,7 +23,7 @@ int main() {
 
     std::string err;
     auto        pipeline = solis::Pipeline::parse_launch(
-        "timersrc name=src interval_ms=700 message=SensorTick ! queue ! identity name=proc ! consolesink name=sink",
+        "timersrc name=src interval-ms=700 message=SensorTick ! queue ! identity name=proc ! consolesink name=sink",
         &err);
 
     if (!pipeline) {

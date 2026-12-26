@@ -35,28 +35,33 @@ class UdpSrc : public solis::Element {
     }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "address" || key == "host") {
             _address = value;
+            return solis::PropertyError::Success;
         } else if (key == "port") {
             try {
                 int p = std::stoi(value);
                 if (p > 0 && p <= 65535) {
                     _port = static_cast<uint16_t>(p);
+                    return solis::PropertyError::Success;
                 }
             } catch (...) {
             }
         } else if (key == "reuse-addr" || key == "reuse_addr") {
             _reuse_addr = (value == "true" || value == "1");
+            return solis::PropertyError::Success;
         } else if (key == "rcvbuf-size" || key == "rcvbuf_size") {
             try {
                 int sz = std::stoi(value);
                 if (sz > 0) {
                     _rcvbuf_size = sz;
+                    return solis::PropertyError::Success;
                 }
             } catch (...) {
             }
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(solis::State old_s, solis::State new_s) override {

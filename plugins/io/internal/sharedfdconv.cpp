@@ -35,26 +35,36 @@ class SharedFdConv : public Element {
     }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "direction") {
             _direction = value.empty() ? "auto" : value;
+            return solis::PropertyError::Success;
         } else if (key == "type") {
             _out_type = value;
+            return solis::PropertyError::Success;
         } else if (key == "max-bytes" || key == "max_bytes") {
             try {
                 size_t sz = std::stoull(value);
-                if (sz > 0) _max_bytes = sz;
+                if (sz > 0) {
+                    _max_bytes = sz;
+                    return solis::PropertyError::Success;
+                }
             } catch (...) {
             }
         } else if (key == "offset") {
             try {
                 long long off = std::stoll(value);
-                if (off >= 0) _offset = static_cast<off_t>(off);
+                if (off >= 0) {
+                    _offset = static_cast<off_t>(off);
+                    return solis::PropertyError::Success;
+                }
             } catch (...) {
             }
         } else if (key == "seal") {
             _seal = (value == "true" || value == "1");
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
  private:

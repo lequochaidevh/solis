@@ -32,11 +32,15 @@ class TextAffix : public solis::Element {
     }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
-        if (key == "prefix")
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+        if (key == "prefix") {
             _prefix = value;
-        else if (key == "suffix")
+            return solis::PropertyError::Success;
+        } else if (key == "suffix") {
             _suffix = value;
+            return solis::PropertyError::Success;
+        }
+        return solis::PropertyError::UnkownKey;
     }
 
  private:

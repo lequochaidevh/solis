@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from solis import Pipeline, State
 
 DEFAULT_PIPELINE = (
-    "timersrc name=src_fast interval_ms=500 message=FastSensor ! "
+    "timersrc name=src_fast interval-ms=500 message=FastSensor ! "
     "tee name=t ! queue ! consolesink name=sink_a "
     "t. ! identity name=proc_b ! consolesink name=sink_b"
 )
@@ -57,7 +57,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
     <strong>Hot-Reload Property (Live)</strong>
     <div class="row">
       <input id="el" placeholder="element name (vd: src_fast)" size="24" />
-      <input id="key" placeholder="key (vd: interval_ms)" size="20" />
+      <input id="key" placeholder="key (vd: interval-ms)" size="20" />
       <input id="val" placeholder="value (vd: 100)" size="24" />
       <button onclick="setProp()">Apply Property</button>
     </div>

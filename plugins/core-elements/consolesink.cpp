@@ -25,12 +25,15 @@ class ConsoleSink : public Element {
         set_property("max-bytes", "256");
     }
 
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "format") {
             _format = value;
+            return solis::PropertyError::Success;
         } else if (key == "max-bytes") {
             _max_bytes = std::max<size_t>(1, std::stoull(value));
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
  private:

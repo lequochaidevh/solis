@@ -30,20 +30,27 @@ class SharedFdSrc : public solis::Element {
     ~SharedFdSrc() override { stop_worker(); }
 
  protected:
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "location") {
             _location = value;
+            return solis::PropertyError::Success;
         } else if (key == "mode") {
             _mode = value;
-        } else if (key == "interval-ms" || key == "interval_ms") {
+            return solis::PropertyError::Success;
+        } else if (key == "interval-ms") {
             try {
                 int ms = std::stoi(value);
-                if (ms > 0) _interval_ms = ms;
+                if (ms > 0) {
+                    _interval_ms = ms;
+                    return solis::PropertyError::Success;
+                }
             } catch (...) {
             }
         } else if (key == "loop") {
             _loop = (value == "true" || value == "1");
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(solis::State old_s, solis::State new_s) override {

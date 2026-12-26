@@ -24,12 +24,15 @@ class I2CSrc : public Element {
         _bus.close();
     }
 
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "device") {
             _device = hw::I2CBus::normalize_device(value);
+            return solis::PropertyError::Success;
         } else if (key == "location") {
             _location = value;
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(State old_s, State new_s) override {
@@ -108,8 +111,8 @@ class I2CSrc : public Element {
             unit->addr = static_cast<uint16_t>(parsed_addr & 0x7F);
         }
 
-        if (block.contains("interval_ms") && block["interval_ms"].is_number_unsigned()) {
-            unit->interval_ms = std::max<uint64_t>(1, block["interval_ms"].get<uint64_t>());
+        if (block.contains("interval-ms") && block["interval-ms"].is_number_unsigned()) {
+            unit->interval_ms = std::max<uint64_t>(1, block["interval-ms"].get<uint64_t>());
         }
 
         if (block.contains("type") && block["type"].is_string()) {

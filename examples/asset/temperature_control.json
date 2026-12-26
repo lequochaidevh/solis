@@ -7,7 +7,7 @@
       "tx_text": "CMD:FAN_ON\n",
       "out_type": "ctrl.fan_on",
       "mode": "until_ack",
-      "interval_ms": 1000,
+      "interval-ms": 1000,
       "ack": "ACK:FAN_ON"
     },
     {

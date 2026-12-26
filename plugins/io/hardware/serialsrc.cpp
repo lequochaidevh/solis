@@ -42,15 +42,19 @@ class SerialSrc : public Element {
         _bus.close();
     }
 
-    void on_property_changed(const std::string& key, const std::string& value) override {
+    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
         int parsed = 0;
         if (key == "device") {
             _device = value;
+            return solis::PropertyError::Success;
         } else if (key == "location") {
             _location = value;
+            return solis::PropertyError::Success;
         } else if (key == "baudrate" && hw::parse_int(value, parsed) && parsed >= 0) {
             _baudrate = static_cast<unsigned int>(parsed);
+            return solis::PropertyError::Success;
         }
+        return solis::PropertyError::UnkownKey;
     }
 
     bool on_state_change(State old_s, State new_s) override {

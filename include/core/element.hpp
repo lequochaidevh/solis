@@ -5,18 +5,32 @@
 #include <unordered_map>
 #include <string>
 #include <memory>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
 namespace solis {
+
+enum class PropertyError : int {
+    Success        = 0,
+    UnkownKey      = 1001,
+    InvalidValue   = 1002,
+    MissingRequest = 1003,
+    InvalidConfig  = 1004
+};
+
 enum class State { SOLIS_NULL = 0, SOLIS_READY = 1, SOLIS_PAUSED = 2, SOLIS_PLAYING = 3 };
+
 class Element {
  public:
     explicit Element(std::string name) : _name(std::move(name)) {}
     virtual ~Element() = default;
     const std::string&       name() const;
     State                    state() const;
-    virtual bool             set_state(State new_state);
+    bool                     set_state(State new_state);
     std::shared_ptr<SrcPad>  get_src_pad(const std::string& name = "src");
     std::shared_ptr<SinkPad> get_sink_pad(const std::string& name = "sink");
-    virtual void             set_property(const std::string& key, const std::string& value);
+    void                     set_property(const std::string& key, const std::string& value);
     std::string              get_property(const std::string& key, const std::string& default_val = "") const;
     const std::unordered_map<std::string, std::string>& properties() const;
     bool link_to(Element& next, const std::string& src_name = "src", const std::string& sink_name = "sink");
@@ -45,7 +59,9 @@ class Element {
     void add_src_pad(std::shared_ptr<SrcPad> pad);
     void add_sink_pad(std::shared_ptr<SinkPad> pad);
     // Override plugin to open socket, create thread, buffer allocate...
-    virtual void on_property_changed(const std::string& /*key*/, const std::string& /*value*/) {}
+    [[nodiscard]] virtual PropertyError on_property_changed(const std::string& /*key*/, const std::string& /*value*/) {
+        return PropertyError::UnkownKey;
+    }
     virtual bool on_state_change(State /*old_state*/, State /*new_state*/) { return true; }
 
     std::unordered_map<std::string, std::string>              _properties;
@@ -58,5 +74,7 @@ class Element {
 
  private:
     std::weak_ptr<Bus> _bus;  // Weak reference so elements never cause circular ownership
+    PropertyError      _prop_error{PropertyError::Success};
+    std::string        _prop_error_msg{""};
 };
 }  // namespace solis
