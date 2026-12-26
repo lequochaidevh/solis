@@ -7,6 +7,15 @@ const std::string& Element::name() const { return _name; }
 State Element::state() const { return _state; }
 
 bool Element::set_state(State new_state) {
+    // Block upward state transitions when an unacknowledged property error is active
+    if (new_state != State::SOLIS_NULL && _prop_error != PropertyError::Success) {
+        post_message(
+            MessageType::ERROR,
+            "Inspect the ERROR above and call acknowledge_property_error() (available after READY) before retrying", "",
+            static_cast<int>(_prop_error));
+        return false;
+    }
+    _initialized = true;
     if (_state == new_state) return true;
     if (!on_state_change(_state, new_state)) return false;
     _state = new_state;
@@ -27,14 +36,24 @@ void Element::set_property(const std::string& key, const std::string& value) {
     PropertyError err = on_property_changed(key, value);
     if (err != PropertyError::Success) {
         _prop_error = err;
-
         _prop_error_msg += (err == PropertyError::UnkownKey)
                                ? "\nUnknown property '" + key + "' on '" + type_name() + "'"
                                : "\nInvalid value '" + value + "' for property '" + key + "' on '" + type_name() + "'";
-        post_message(MessageType::ERROR, _prop_error_msg, "", static_cast<int>(err));
+        post_message(MessageType::ERROR, _prop_error_msg, "", static_cast<int>(_prop_error));
         return;
     }
     _properties[key] = value;
+}
+
+bool Element::acknowledge_property_error() {
+    // Disallow clearing initialization errors in SOLIS_NULL to prevent bypassing
+    // startup validation and running a misconfigured pipeline with silent defaults.
+    // Allowed once the element has already passed initial validation (> SOLIS_NULL).
+    if (!_initialized) return false;
+    post_message(MessageType::INFO, _prop_error_msg, "", static_cast<int>(_prop_error));
+    _prop_error     = PropertyError::Success;
+    _prop_error_msg = "";
+    return true;
 }
 
 std::string Element::get_property(const std::string& key, const std::string& default_val) const {

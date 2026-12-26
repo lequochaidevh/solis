@@ -11,10 +11,20 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
+if(DEFINED ENV{MINOR_ROOT_PATH} AND NOT "$ENV{MINOR_ROOT_PATH}" STREQUAL "")
+    set(HOST_ROOT "$ENV{MINOR_ROOT_PATH}")
+    # Writes a message-v1 event to build/CMakeFiles/CMakeConfigureLog.yaml
+    message(STATUS "Detected HOST_ROOT path: ${HOST_ROOT}")
+
+else()
+    set(HOST_ROOT "/usr" "/usr/local")
+endif()
+
 # Build options for stress testing and runtime sanitizers
 option(STRESS_TEST "Build end-to-end multi-branch stress test" OFF)
 option(SOLIS_ENABLE_TSAN "Enable ThreadSanitizer (-fsanitize=thread)" OFF)
 option(SOLIS_ENABLE_ASAN "Enable AddressSanitizer + UBSan (-fsanitize=address,undefined)" OFF)
+option(UNIT_TEST "Build unit & integration test suite (app-test)" OFF)
 
 if(SOLIS_ENABLE_TSAN AND SOLIS_ENABLE_ASAN)
     message(FATAL_ERROR "Cannot enable both TSan and ASan at the same time.")
@@ -44,7 +54,7 @@ target_include_directories(solis
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/core>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include/data-types>
-        $ENV{MINOR_ROOT_PATH}/internal_root/include
+        ${HOST_ROOT}/include
         $<INSTALL_INTERFACE:include>
 )
 
@@ -86,4 +96,10 @@ endif()
 if(STRESS_TEST)
     message(STATUS "Building SOLIS stress test suite")
     add_subdirectory(tests/leaking)
+endif()
+
+if(UNIT_TEST)
+    enable_testing()
+    find_package(GTest REQUIRED PATHS "${HOST_ROOT}" NO_DEFAULT_PATH)
+    add_subdirectory(tests/unit)
 endif()

@@ -31,6 +31,7 @@ class Element {
     std::shared_ptr<SrcPad>  get_src_pad(const std::string& name = "src");
     std::shared_ptr<SinkPad> get_sink_pad(const std::string& name = "sink");
     void                     set_property(const std::string& key, const std::string& value);
+    bool                     acknowledge_property_error();  // To can set_state
     std::string              get_property(const std::string& key, const std::string& default_val = "") const;
     const std::unordered_map<std::string, std::string>& properties() const;
     bool link_to(Element& next, const std::string& src_name = "src", const std::string& sink_name = "sink");
@@ -76,5 +77,6 @@ class Element {
     std::weak_ptr<Bus> _bus;  // Weak reference so elements never cause circular ownership
     PropertyError      _prop_error{PropertyError::Success};
     std::string        _prop_error_msg{""};
+    bool               _initialized{false};
 };
 }  // namespace solis
