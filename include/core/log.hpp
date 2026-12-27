@@ -7,7 +7,42 @@
 #include <unistd.h>
 #include <iostream>
 
+#include <dlfcn.h>
+#include <filesystem>
+
 namespace solis {
+
+namespace {
+    constexpr std::string_view extract_module_name(std::string_view path) noexcept {
+        const size_t slash = path.find_last_of("/\\");
+        if (slash != std::string_view::npos) {
+            path.remove_prefix(slash + 1);
+        }
+        const size_t dot = path.find_last_of('.');
+        if (dot != std::string_view::npos) {
+            path = path.substr(0, dot);
+        }
+        return path;
+    }
+}  // namespace
+
+#ifdef SOLIS_DEBUG_BUILD
+#define SOLIS_CORE_LOG_ERROR(src, text) \
+    solis::LogConfig::core_log(solis::extract_module_name(__FILE__), solis::MessageType::ERROR, src, text)
+#define SOLIS_CORE_LOG_WARN(src, text) \
+    solis::LogConfig::core_log(solis::extract_module_name(__FILE__), solis::MessageType::WARNING, src, text)
+#define SOLIS_CORE_LOG_INFO(src, text) \
+    solis::LogConfig::core_log(solis::extract_module_name(__FILE__), solis::MessageType::INFO, src, text)
+#define SOLIS_CORE_LOG_DEBUG(src, text) \
+    solis::LogConfig::core_log(solis::extract_module_name(__FILE__), solis::MessageType::DEBUG, src, text)
+#define SOLIS_CORE_LOG_FLUSH() solis::LogConfig::core_log_flush()
+#else
+#define SOLIS_CORE_LOG_ERROR(src, text) ((void)0)
+#define SOLIS_CORE_LOG_WARN(src, text)  ((void)0)
+#define SOLIS_CORE_LOG_INFO(src, text)  ((void)0)
+#define SOLIS_CORE_LOG_DEBUG(src, text) ((void)0)
+#define SOLIS_CORE_LOG_FLUSH()          ((void)0)
+#endif
 
 enum class LogLevel : int { ERROR = 0, WARN = 1, INFO = 2, DEBUG = 3 };
 
@@ -66,10 +101,17 @@ class LogConfig {
             std::cerr << c.bold << c.yellow << "[WARN] " << c.reset << " " << c.dim << "[" << msg.source_name << "]"
                       << c.reset << " " << msg.text << "\n";
         } else if (msg.type == MessageType::INFO && cfg.level() >= LogLevel::INFO) {
-            std::cout << c.bold << c.cyan << "[INFO] " << c.reset << " " << c.dim << "[" << msg.source_name << "]"
+            std::cout << c.bold << c.green << "[INFO] " << c.reset << " " << c.dim << "[" << msg.source_name << "]"
+                      << c.reset << " " << msg.text << "\n";
+        } else if (msg.type == MessageType::DEBUG && cfg.level() >= LogLevel::DEBUG) {
+            std::cout << c.bold << c.green << "[DEBUG] " << c.reset << " " << c.dim << "[" << msg.source_name << "]"
                       << c.reset << " " << msg.text << "\n";
         }
     }
+
+    // Single core_log entry point: accumulates messages into buffer keyed by module_id (__FILE__)
+    static void core_log(std::string_view module_id, solis::MessageType type, std::string src, std::string text);
+    static void core_log_flush();
 
  private:
     LogConfig() {

@@ -1,5 +1,6 @@
 #include "pad.hpp"
 
+#include "element.hpp"
 namespace solis {
 
 const std::string& Pad::name() const { return _name; }
@@ -42,6 +43,12 @@ Pad::CallbackReturnState Pad::run_probes(const PacketPtr& packet) {
 
 void SinkPad::receive(const PacketPtr& packet) {
     if (!packet || (run_probes(packet) == CallbackReturnState::DropData)) return;
+
+    if (_parent) {
+        SOLIS_CORE_LOG_DEBUG(_parent->name(), "SinkPad '" + _name + "' received packet (type='" + packet->type().name +
+                                                  "')" + " use_count=" + std::to_string(packet.use_count()));
+    }
+
     if (_chain_cb) {
         _chain_cb(packet);
     }

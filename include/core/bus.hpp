@@ -19,6 +19,7 @@ enum class MessageType : uint32_t {
     INFO          = 1 << 3,  // Informational status
     STATE_CHANGED = 1 << 4,  // Element or Pipeline state transition
     APPLICATION   = 1 << 5,  // Custom user/plugin message
+    DEBUG         = 1 << 6,  // Informational status
     ANY           = 0xFFFFFFFF
 };
 

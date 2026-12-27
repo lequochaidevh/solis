@@ -15,9 +15,13 @@ if(DEFINED ENV{MINOR_ROOT_PATH} AND NOT "$ENV{MINOR_ROOT_PATH}" STREQUAL "")
     set(HOST_ROOT "$ENV{MINOR_ROOT_PATH}")
     # Writes a message-v1 event to build/CMakeFiles/CMakeConfigureLog.yaml
     message(STATUS "Detected HOST_ROOT path: ${HOST_ROOT}")
-
 else()
     set(HOST_ROOT "/usr" "/usr/local")
+endif()
+
+if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR SOLIS_DEBUG)
+    message(STATUS "Detected SOLIS_DEBUG_BUILD on: ${SOLIS_DEBUG}")
+    add_compile_definitions(SOLIS_DEBUG_BUILD)
 endif()
 
 # Build options for stress testing and runtime sanitizers

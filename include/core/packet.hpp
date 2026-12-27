@@ -80,6 +80,9 @@ class Packet {
 
         // Clone underlying payload T if multiple Packet wrappers share the same _data!
         if (pkt->_data.use_count() > 1) {
+            SOLIS_CORE_LOG_DEBUG("Packet::make_writable", "CoW payload clone for type='" + pkt->_type.name + "'" +
+                                                              ", use_count=" + std::to_string(pkt->_data.use_count()));
+
             auto src_ptr = std::static_pointer_cast<const T>(pkt->_data);
             auto copy    = std::make_shared<T>(*src_ptr);
             pkt->_data   = std::static_pointer_cast<void>(copy);
