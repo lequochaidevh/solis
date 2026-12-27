@@ -1,5 +1,6 @@
 #pragma once
 #include "dynamic_bytes.hpp"
+#include "log.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -67,16 +68,9 @@ class Packet {
 
     std::shared_ptr<Packet> shallow_clone() const { return std::make_shared<Packet>(*this); }
 
-    static std::shared_ptr<Packet> make_writable(std::shared_ptr<Packet>& pkt) {
-        if (pkt && pkt.use_count() > 1) {
-            pkt = pkt->shallow_clone();
-        }
-        return pkt;
-    }
-
     // Safe mutable payload access (automatically clones Packet wrapper if shared)
     template <typename T>
-    static std::shared_ptr<T> get_writable(std::shared_ptr<Packet>& pkt) {
+    [[nodiscard]] static std::shared_ptr<T> make_writable(std::shared_ptr<Packet>& pkt) {
         if (!pkt || !pkt->_data) return nullptr;
 
         // Clone Packet wrapper if multiple PacketPtrs share the wrapper
@@ -177,27 +171,6 @@ class Packet {
         std::shared_ptr<void> value;
         std::type_index       type{typeid(void)};
     };
-
-    template <typename T>
-    void set_meta_impl(std::shared_ptr<T> value, const std::string& key) {
-        const std::string&          resolved_key = key.empty() ? typeid(T).name() : key;
-        std::lock_guard<std::mutex> lock(_meta_mutex);
-        for (auto it = _meta_chain.rbegin(); it != _meta_chain.rend(); ++it) {
-            if (it->key == resolved_key) {
-                it->value = std::move(value);
-                it->type  = std::type_index(typeid(T));
-                return;
-            }
-        }
-        _meta_chain.push_back(MetaEntry{resolved_key, std::move(value), std::type_index(typeid(T))});
-    }
-
-    template <typename T>
-    void append_meta_impl(std::shared_ptr<T> value, const std::string& key) {
-        const std::string&          resolved_key = key.empty() ? typeid(T).name() : key;
-        std::lock_guard<std::mutex> lock(_meta_mutex);
-        _meta_chain.push_back(MetaEntry{resolved_key, std::move(value), std::type_index(typeid(T))});
-    }
 
     std::shared_ptr<void>  _data;
     TypeDescriptor         _type;

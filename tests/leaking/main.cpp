@@ -54,7 +54,7 @@ class MutatingVerifierSink : public solis::Element {
 
                 // Trigger Copy-on-Write payload mutation when shared across branches
                 if (pkt->type().name == "sensor.imu") {
-                    auto mutable_imu = solis::Packet::get_writable<ImuSample>(pkt);
+                    auto mutable_imu = solis::Packet::make_writable<ImuSample>(pkt);
                     if (!mutable_imu || mutable_imu->az != 9.81) {
                         _error_counter.fetch_add(1, std::memory_order_relaxed);
                     } else {
@@ -62,7 +62,7 @@ class MutatingVerifierSink : public solis::Element {
                         mutable_imu->az += static_cast<double>(_branch_id + 1);
                     }
                 } else if (pkt->type().name == "sensor.pose") {
-                    auto mutable_pose = solis::Packet::get_writable<PoseSample>(pkt);
+                    auto mutable_pose = solis::Packet::make_writable<PoseSample>(pkt);
                     if (!mutable_pose || mutable_pose->z != 1.5f) {
                         _error_counter.fetch_add(1, std::memory_order_relaxed);
                     } else {

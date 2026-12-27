@@ -75,11 +75,16 @@ class Router : public solis::Element {
 
  protected:
     solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
-        if (key == "routes" && !value.empty()) {
-            parse_inline_routes(value);
+        if (key == "routes") {
+            if (!value.empty()) {
+                parse_inline_routes(value);
+            }
             return solis::PropertyError::Success;
-        } else if ((key == "location" || key == "config") && !value.empty()) {
-            load_json_file(value);
+        }
+        if (key == "location" || key == "config") {
+            if (!value.empty()) {
+                load_json_file(value);
+            }
             return solis::PropertyError::Success;
         }
         return solis::PropertyError::UnkownKey;

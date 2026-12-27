@@ -23,8 +23,8 @@ TEST(PacketTest, ZeroCopyAndCopyOnWriteIsolation) {
     auto pkt2 = pkt1->shallow_clone();
     ASSERT_NE(pkt2, nullptr);
 
-    // Mutating pkt2 via get_writable must trigger CoW without affecting pkt1
-    auto writable2 = solis::Packet::get_writable<TelemetryFrame>(pkt2);
+    // Mutating pkt2 via make_writable must trigger CoW without affecting pkt1
+    auto writable2 = solis::Packet::make_writable<TelemetryFrame>(pkt2);
     ASSERT_NE(writable2, nullptr);
     writable2->value = 99.9;
 

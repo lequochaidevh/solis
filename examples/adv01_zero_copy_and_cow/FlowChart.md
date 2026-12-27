@@ -17,7 +17,7 @@ flowchart TD
     S_RAW(["<b>RawLoggerSink</b><br/>Read-only ImuData (calibrated=NO)"])
 
     Q_CAL["<b>Queue (Calib)</b><br/>Worker Thread"]
-    CAL["<b>ImuCalibrator</b><br/>Packet::get_writable&lt;ImuData&gt;()"]
+    CAL["<b>ImuCalibrator</b><br/>Packet::make_writable&lt;ImuData&gt;()"]
     COW{"<b>CoW Check</b><br/>use_count &gt; 1?"}
     CLONE["<b>Clone Shell &amp; Payload</b><br/>Mutates isolated ImuData"]
     DIRECT["<b>Zero-Copy In-Place</b><br/>Mutates original ImuData"]
@@ -46,6 +46,6 @@ flowchart TD
 
 1. **Topic-Based Routing (`RouterElement`):** Incoming packets are demultiplexed by their `TypeDescriptor` (`sensor.imu` $\rightarrow$ `src_0`, `sensor.pose` $\rightarrow$ `src_1`) without inspecting or deserializing the underlying struct payload.
 2. **Zero-Copy Fan-Out (`Tee` + `Queue`):** `Tee` forwards `const PacketPtr&` across branches. Downstream `Queue` elements store `PacketPtr` in their worker queues, incrementing `std::shared_ptr` atomic reference counts without duplicating payload memory.
-3. **Copy-on-Write Mutation (`Packet::get_writable<T>`):**
+3. **Copy-on-Write Mutation (`Packet::make_writable<T>`):**
    * **Read-Only Branches (`RawLoggerSink`, `NavEstimatorSink`):** Access payloads via `pkt->get<T>()` (`std::shared_ptr<const T>`), guaranteeing zero memory copies and safe concurrent reads.
-   * **Mutating Branches (`ImuCalibrator`):** Invokes `Packet::get_writable<ImuData>(pkt)`. If `use_count() > 1`, SOLIS automatically performs a `shallow_clone()` of the `Packet` wrapper and duplicates `ImuData` so mutations (`calibrated = true`) never corrupt parallel branches. If `use_count() == 1`, mutation occurs in-place with zero overhead.
+   * **Mutating Branches (`ImuCalibrator`):** Invokes `Packet::make_writable<ImuData>(pkt)`. If `use_count() > 1`, SOLIS automatically performs a `shallow_clone()` of the `Packet` wrapper and duplicates `ImuData` so mutations (`calibrated = true`) never corrupt parallel branches. If `use_count() == 1`, mutation occurs in-place with zero overhead.

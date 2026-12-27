@@ -137,7 +137,7 @@ class ImuCalibrator : public solis::Element {
                 solis::PacketPtr pkt = in_pkt;
 
                 // Trigger Copy-on-Write if packet is shared with raw logger branch
-                auto mutable_imu = solis::Packet::get_writable<ImuData>(pkt);
+                auto mutable_imu = solis::Packet::make_writable<ImuData>(pkt);
                 if (mutable_imu) {
                     mutable_imu->accel_x += 0.012;  // Apply bias offset
                     mutable_imu->accel_z -= 9.81;   // Remove gravity
@@ -252,9 +252,6 @@ int main() {
     router->request_src_pad("src")->link(q_pose->get_sink_pad("sink"));
     q_pose->get_src_pad("src")->link(pose_sink->get_sink_pad("sink"));
 
-    std::cout << "Starting Binary Struct Pipeline (Press Ctrl+C to stop)...\n\n";
-    pipeline->set_state(solis::State::SOLIS_PLAYING);
-
     auto bus      = pipeline->get_bus();
     auto watch_id = bus->add_watch(
         [](const solis::MessagePtr& msg) -> bool {
@@ -267,6 +264,9 @@ int main() {
             return true;  // Keep watch active
         },
         solis::MessageType::ANY);
+
+    std::cout << "Starting Binary Struct Pipeline (Press Ctrl+C to stop)...\n\n";
+    pipeline->set_state(solis::State::SOLIS_PLAYING);
 
     while (!g_quit) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
