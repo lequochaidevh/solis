@@ -241,7 +241,7 @@ class SerialSrc : public Element {
 
         auto pkt = Packet::make<DynamicBytes>(std::make_shared<DynamicBytes>(std::move(*buf), ts_ns), _type_name);
         if (!decoded.empty()) {
-            pkt->set_meta<hw::FieldMap>(std::make_shared<hw::FieldMap>(std::move(decoded)), "hw.fields");
+            pkt->append_meta<hw::FieldMap>(std::make_shared<hw::FieldMap>(std::move(decoded)), "hw.fields");
         }
         if (_src_pad) {
             _src_pad->push(std::move(pkt));

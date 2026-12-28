@@ -26,7 +26,7 @@ struct PoseSample {
     float    x{0.0f}, y{0.0f}, z{0.0f};
 };
 
-// Custom consumer element that mutates Packet via CoW and verifies branch isolation
+// Custom consumer element that verifies zero-copy views, slice chaining, and branch-isolated metadata
 class MutatingVerifierSink : public solis::Element {
  public:
     MutatingVerifierSink(std::string name, int branch_id, std::atomic<uint64_t>& rx_counter,
@@ -34,14 +34,13 @@ class MutatingVerifierSink : public solis::Element {
         : Element(std::move(name)), _branch_id(branch_id), _rx_counter(rx_counter), _error_counter(error_counter) {
         auto sink = std::make_shared<solis::SinkPad>(
             "sink", solis::TypeDescriptor("any"), this, [this](const solis::PacketPtr& in_pkt) {
-                if (!in_pkt || !in_pkt->has_data()) {
+                if (!in_pkt || (!in_pkt->has_data() && !in_pkt->has_slices())) {
                     _error_counter.fetch_add(1, std::memory_order_relaxed);
                     return;
                 }
 
-                // Make local writable copy for metadata and payload CoW tests
-                solis::PacketPtr pkt = in_pkt;
-                solis::Packet::make_writable(pkt);
+                // 1. Shallow-clone Packet shell so metadata & slice list stay isolated per branch (0-copy payload)
+                solis::PacketPtr pkt = in_pkt->shallow_clone();
 
                 pkt->append_meta<std::string>(std::make_shared<std::string>("branch_" + std::to_string(_branch_id)),
                                               "trace");
@@ -52,23 +51,21 @@ class MutatingVerifierSink : public solis::Element {
                     _error_counter.fetch_add(1, std::memory_order_relaxed);
                 }
 
-                // Trigger Copy-on-Write payload mutation when shared across branches
+                // 2. Zero-copy raw pointer view on immutable upstream structs
                 if (pkt->type().name == "sensor.imu") {
-                    auto mutable_imu = solis::Packet::make_writable<ImuSample>(pkt);
-                    if (!mutable_imu || mutable_imu->az != 9.81) {
+                    const auto* imu = pkt->view<ImuSample>();
+                    if (!imu || imu->az != 9.81) {
                         _error_counter.fetch_add(1, std::memory_order_relaxed);
-                    } else {
-                        // Mutate local CoW copy; sibling branches must still see az == 9.81
-                        mutable_imu->az += static_cast<double>(_branch_id + 1);
                     }
                 } else if (pkt->type().name == "sensor.pose") {
-                    auto mutable_pose = solis::Packet::make_writable<PoseSample>(pkt);
-                    if (!mutable_pose || mutable_pose->z != 1.5f) {
+                    const auto* pose = pkt->view<PoseSample>();
+                    if (!pose || pose->z != 1.5f) {
                         _error_counter.fetch_add(1, std::memory_order_relaxed);
-                    } else {
-                        mutable_pose->z += static_cast<float>(_branch_id + 1);
                     }
                 }
+
+                // 3. Zero-copy scatter-gather slice attachment (0 bytes of original payload copied)
+                pkt->prepend_slice(solis::BufferSlice::from_string("[B" + std::to_string(_branch_id) + "]"));
 
                 _rx_counter.fetch_add(1, std::memory_order_relaxed);
             });

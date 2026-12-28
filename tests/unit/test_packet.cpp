@@ -23,29 +23,33 @@ TEST(PacketTest, ZeroCopyAndCopyOnWriteIsolation) {
     auto pkt2 = pkt1->shallow_clone();
     ASSERT_NE(pkt2, nullptr);
 
-    // Mutating pkt2 via make_writable must trigger CoW without affecting pkt1
-    auto writable2 = solis::Packet::make_writable<TelemetryFrame>(pkt2);
-    ASSERT_NE(writable2, nullptr);
-    writable2->value = 99.9;
-
-    auto view1 = pkt1->get<TelemetryFrame>();
-    auto view2 = pkt2->get<TelemetryFrame>();
+    // Zero-copy read-only view on pkt1 (no atomic ref-count increment, no payload copy)
+    const auto* view1 = pkt1->view<TelemetryFrame>();
     ASSERT_NE(view1, nullptr);
-    ASSERT_NE(view2, nullptr);
     EXPECT_DOUBLE_EQ(view1->value, 42.5);
-    EXPECT_DOUBLE_EQ(view2->value, 99.9);
+
+    // Zero-copy Scatter-Gather slice chaining (0 bytes of base payload copied)
+    auto base_pkt =
+        solis::Packet::make_sliced(solis::BufferSlice::from_string("PAYLOAD"), solis::TypeDescriptor("text/plain"));
+    auto branch_pkt = base_pkt->shallow_clone();
+    branch_pkt->prepend_slice(solis::BufferSlice::from_string("[HDR]"));
+    branch_pkt->append_slice(solis::BufferSlice::from_string("[CRC]"));
+
+    EXPECT_EQ(base_pkt->total_slice_bytes(), 7u);                       // Original untouched ("PAYLOAD")
+    EXPECT_EQ(branch_pkt->total_slice_bytes(), 17u);                    // 5 + 7 + 5 without copying "PAYLOAD"
+    EXPECT_EQ(branch_pkt->slices()[1].ptr, base_pkt->slices()[0].ptr);  // Same heap address!
 }
 
 TEST(PacketTest, BranchIsolatedMetadata) {
     auto raw  = std::make_shared<int>(10);
     auto base = solis::Packet::make<int>(raw, "int.val");
-    base->set_meta(std::make_shared<std::string>("uart0"), "origin");
+    base->append_meta(std::make_shared<std::string>("uart0"), "origin");
 
     auto branch_a = base->shallow_clone();
     auto branch_b = base->shallow_clone();
 
-    branch_a->set_meta(std::make_shared<std::string>("cloud"), "route");
-    branch_b->set_meta(std::make_shared<std::string>("local_db"), "route");
+    branch_a->append_meta(std::make_shared<std::string>("cloud"), "route");
+    branch_b->append_meta(std::make_shared<std::string>("local_db"), "route");
 
     auto meta_a = branch_a->get_meta<std::string>("route");
     auto meta_b = branch_b->get_meta<std::string>("route");

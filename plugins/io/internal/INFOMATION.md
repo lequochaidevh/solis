@@ -125,3 +125,8 @@ SOLIS_LOG_LEVEL=info ./tools/solis-launch --stats=1000 \
 ./tools/solis-launch --stats=1000 \
   usockfdsrc socket-path=/tmp/solis_serial_sfd.sock ! sharedfdconv type=text/plain ! consolesink
 ```
+
+**Terminal 4**
+```sh
+printf "SET=855\r\n" > /tmp/ttyV0
+```

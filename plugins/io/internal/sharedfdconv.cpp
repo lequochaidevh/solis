@@ -42,7 +42,7 @@ class SharedFdConv : public Element {
         } else if (key == "type") {
             _out_type = value;
             return solis::PropertyError::Success;
-        } else if (key == "max-bytes" || key == "max_bytes") {
+        } else if (key == "max-bytes") {
             try {
                 size_t sz = std::stoull(value);
                 if (sz > 0) {
@@ -155,18 +155,42 @@ class SharedFdConv : public Element {
             return;
         }
 
-        size_t written = 0;
-        while (written < len) {
-            const ssize_t w = ::write(fd, ptr + written, len - written);
-            if (w < 0) {
-                if (errno == EINTR) continue;
+        // Hybrid path: single write() for small payloads (<64KB), mmap+memcpy for large payloads
+        constexpr size_t kMmapThreshold = 65536;
+        if (len < kMmapThreshold) {
+            size_t written = 0;
+            while (written < len) {
+                const ssize_t w = ::write(fd, ptr + written, len - written);
+                if (w < 0) {
+                    if (errno == EINTR) continue;
+                    const int err = errno;
+                    ::close(fd);
+                    post_message(MessageType::ERROR,
+                                 "sharedfdconv: write to memfd failed: " + std::string(std::strerror(err)), "", err);
+                    return;
+                }
+                written += static_cast<size_t>(w);
+            }
+        } else {
+            if (::ftruncate(fd, static_cast<off_t>(len)) < 0) {
                 const int err = errno;
                 ::close(fd);
-                post_message(MessageType::ERROR,
-                             "sharedfdconv: write to memfd failed: " + std::string(std::strerror(err)), "", err);
+                post_message(MessageType::ERROR, "sharedfdconv: ftruncate failed: " + std::string(std::strerror(err)),
+                             "", err);
                 return;
             }
-            written += static_cast<size_t>(w);
+
+            void* dst = ::mmap(nullptr, len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+            if (dst == MAP_FAILED) {
+                const int err = errno;
+                ::close(fd);
+                post_message(MessageType::ERROR, "sharedfdconv: mmap failed: " + std::string(std::strerror(err)), "",
+                             err);
+                return;
+            }
+
+            std::memcpy(dst, ptr, len);
+            ::munmap(dst, len);
         }
 
         if (_seal) {
@@ -175,8 +199,7 @@ class SharedFdConv : public Element {
 
         const uint64_t     ts_ns       = (pkt->timestamp_ns() > 0) ? pkt->timestamp_ns() : now_ns();
         const std::string& target_type = _out_type.empty() ? "ipc.fd" : _out_type;
-
-        auto sfd = std::make_shared<SharedFd>(fd, static_cast<uint64_t>(len), ts_ns);
+        auto               sfd         = std::make_shared<SharedFd>(fd, static_cast<uint64_t>(len), ts_ns);
         _src_pad->push(Packet::make<SharedFd>(std::move(sfd), target_type));
     }
 

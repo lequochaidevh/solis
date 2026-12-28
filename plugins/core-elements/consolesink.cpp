@@ -78,7 +78,41 @@ class ConsoleSink : public Element {
 
         std::cout << "[" << _name << "] (" << pkt->type().name << ") ";
 
-        // 1. Only cast to std::string when the packet type is explicitly text/plain
+        // 0. Zero-copy Scatter-Gather slice chain (prints each slice sequentially without flattening)
+        if (pkt->has_slices()) {
+            const size_t total_len = pkt->total_slice_bytes();
+            size_t       remaining = _max_bytes;
+
+            if (_format == "hex") {
+                std::cout << "[" << total_len << "B] ";
+            }
+
+            for (const auto& slice : pkt->slices()) {
+                if (slice.empty() || remaining == 0) {
+                    continue;
+                }
+                const size_t chunk = std::min(slice.size, remaining);
+                if (_format == "hex") {
+                    std::cout << format_hex(slice.ptr, chunk, chunk);
+                } else if (_format == "text" || pkt->type().name == "text/plain") {
+                    std::cout << format_text(slice.ptr, chunk, chunk);
+                } else {
+                    bool printable = std::all_of(slice.ptr, slice.ptr + chunk, [](uint8_t c) {
+                        return std::isprint(c) || c == '\r' || c == '\n' || c == '\t';
+                    });
+                    if (printable) {
+                        std::cout << format_text(slice.ptr, chunk, chunk);
+                    } else {
+                        std::cout << format_hex(slice.ptr, chunk, chunk);
+                    }
+                }
+                remaining -= chunk;
+            }
+            std::cout << "\n";
+            return;
+        }
+
+        // 1. Legacy "text/plain" std::string fallback
         if (pkt->type().name == "text/plain") {
             if (auto str = pkt->get<std::string>()) {
                 const auto* ptr = reinterpret_cast<const uint8_t*>(str->data());
@@ -92,7 +126,7 @@ class ConsoleSink : public Element {
             }
         }
 
-        // 2. Otherwise inspect as solis::DynamicBytes (serialsrc, udpsrc, etc.)
+        // 2. Legacy solis::DynamicBytes fallback
         if (auto dyn = pkt->get<solis::DynamicBytes>()) {
             const uint8_t* ptr = dyn->bytes();
             const size_t   len = dyn->size();

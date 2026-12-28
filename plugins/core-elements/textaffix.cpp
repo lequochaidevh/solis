@@ -1,4 +1,3 @@
-#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -26,40 +25,35 @@ class TextAffix : public solis::Element {
                     return;
                 }
 
-                auto out_pkt = pkt;
+                // Shallow-clone Packet shell (0 bytes of original payload copied)
+                auto out_pkt = pkt->shallow_clone();
 
-                // 1. Handle explicit "text/plain" std::string payloads (e.g., timersrc, sharedfdconv)
-                if (out_pkt->type().name == "text/plain") {
-                    if (auto str = solis::Packet::make_writable<std::string>(out_pkt)) {
-                        if (!_prefix.empty()) {
-                            str->insert(0, _prefix);
+                // Bridge legacy single-object packets into slice chain without copying payload
+                if (!out_pkt->has_slices()) {
+                    if (out_pkt->type().name == "text/plain") {
+                        if (auto str = out_pkt->get<std::string>()) {
+                            out_pkt->append_slice(
+                                solis::BufferSlice{str, reinterpret_cast<const uint8_t*>(str->data()), str->size()});
                         }
-                        if (!_suffix.empty()) {
-                            str->append(_suffix);
-                        }
-                        src->push(out_pkt);
+                    } else if (auto dyn = out_pkt->get<solis::DynamicBytes>()) {
+                        out_pkt->append_slice(solis::BufferSlice{dyn, dyn->bytes(), dyn->size()});
+                    } else {
+                        post_message(solis::MessageType::WARNING, "Unsupported payload type '" + pkt->type().name +
+                                                                      "' for textaffix; forwarding unchanged");
+                        src->push(pkt);
                         return;
                     }
                 }
 
-                // 2. Handle solis::DynamicBytes payloads (e.g., serialsrc, udpsrc)
-                if (auto dyn = solis::Packet::make_writable<solis::DynamicBytes>(out_pkt)) {
-                    if (!_prefix.empty()) {
-                        dyn->data.insert(dyn->data.begin(), reinterpret_cast<const uint8_t*>(_prefix.data()),
-                                         reinterpret_cast<const uint8_t*>(_prefix.data() + _prefix.size()));
-                    }
-                    if (!_suffix.empty()) {
-                        dyn->data.insert(dyn->data.end(), reinterpret_cast<const uint8_t*>(_suffix.data()),
-                                         reinterpret_cast<const uint8_t*>(_suffix.data() + _suffix.size()));
-                    }
-                    src->push(out_pkt);
-                    return;
+                // Zero-copy scatter-gather prepend & append
+                if (!_prefix.empty()) {
+                    out_pkt->prepend_slice(solis::BufferSlice::from_string(_prefix));
+                }
+                if (!_suffix.empty()) {
+                    out_pkt->append_slice(solis::BufferSlice::from_string(_suffix));
                 }
 
-                // 3. Do not corrupt unsupported binary struct payloads; warn and forward untouched
-                post_message(solis::MessageType::WARNING, "Unsupported payload type '" + out_pkt->type().name +
-                                                              "' for textaffix; forwarding unchanged");
-                src->push(pkt);
+                src->push(out_pkt);
             });
         add_sink_pad(sink);
     }
@@ -82,7 +76,7 @@ class TextAffix : public solis::Element {
 };
 
 SOLIS_DEFINE_PLUGIN_WITH_PROPS(TextAffix, "textaffix", SOLIS_PLUGIN_API_VERSION_STR,
-                               "Prepends prefix and appends suffix to text/plain or DynamicBytes payloads",
-                               "SOLIS Core Team",
-                               SOLIS_PROPERTY("prefix", "string", "", "Prefix string prepended to payload"),
-                               SOLIS_PROPERTY("suffix", "string", " [TAGGED]", "Suffix string appended to payload"))
+                               "Zero-copy scatter-gather prefix/suffix attachment for packet slices", "SOLIS Core Team",
+                               SOLIS_PROPERTY("prefix", "string", "", "Prefix string prepended as zero-copy slice"),
+                               SOLIS_PROPERTY("suffix", "string", " [TAGGED]",
+                                              "Suffix string appended as zero-copy slice"))

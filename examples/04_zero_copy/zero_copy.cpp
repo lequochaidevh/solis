@@ -91,8 +91,7 @@ class SensorRigSrc : public solis::Element {
                     imu->gyro_z  = 0.02 * static_cast<double>(seq % 10);
 
                     auto imu_pkt = solis::Packet::make<ImuData>(imu, "sensor.imu");
-                    imu_pkt->append_meta(std::make_shared<StageTag>(StageTag{"sensor_rig", imu_pkt->timestamp_ns()}),
-                                         "trace");
+                    imu_pkt->append_meta(std::make_shared<StageTag>(StageTag{"sensor_rig", imu_pkt->timestamp_ns()}));
                     if (src) src->push(imu_pkt);
 
                     // 2. Emit PoseData ("sensor.pose") every 2nd tick
@@ -105,7 +104,7 @@ class SensorRigSrc : public solis::Element {
 
                         auto pose_pkt = solis::Packet::make<PoseData>(pose, "sensor.pose");
                         pose_pkt->append_meta(
-                            std::make_shared<StageTag>(StageTag{"sensor_rig", pose_pkt->timestamp_ns()}), "trace");
+                            std::make_shared<StageTag>(StageTag{"sensor_rig", pose_pkt->timestamp_ns()}));
                         if (src) src->push(pose_pkt);
                     }
                     ++seq;
@@ -125,7 +124,14 @@ class SensorRigSrc : public solis::Element {
     std::thread       _worker;
 };
 
-// Mutates ImuData via Copy-on-Write without affecting parallel branches
+// Produces calibrated ImuData packet without mutating shared upstream payload
+struct ImuCalibrationDelta {
+    double bias_ax{0.012};
+    double gravity_az{-9.81};
+    bool   calibrated{true};
+};
+
+// Zero-copy ImuCalibrator: preserves upstream ImuData untouched and attaches calibration delta
 class ImuCalibrator : public solis::Element {
  public:
     explicit ImuCalibrator(std::string name) : Element(std::move(name)) {
@@ -134,18 +140,18 @@ class ImuCalibrator : public solis::Element {
 
         auto sink = std::make_shared<solis::SinkPad>(
             "sink", solis::TypeDescriptor("sensor.imu"), this, [this, src](const solis::PacketPtr& in_pkt) {
-                solis::PacketPtr pkt = in_pkt;
-
-                // Trigger Copy-on-Write if packet is shared with raw logger branch
-                auto mutable_imu = solis::Packet::make_writable<ImuData>(pkt);
-                if (mutable_imu) {
-                    mutable_imu->accel_x += 0.012;  // Apply bias offset
-                    mutable_imu->accel_z -= 9.81;   // Remove gravity
-                    mutable_imu->calibrated = true;
+                if (!in_pkt || !in_pkt->view<ImuData>()) {
+                    return;
                 }
 
-                pkt->append_meta(std::make_shared<StageTag>(StageTag{"imu_calibrator", now_ns()}), "trace");
-                if (src) src->push(pkt);
+                // Shallow-clone Packet shell (0 bytes of ImuData copied)
+                auto out_pkt = in_pkt->shallow_clone();
+                out_pkt->append_meta(std::make_shared<ImuCalibrationDelta>(ImuCalibrationDelta{0.012, -9.81, true}));
+                out_pkt->append_meta(std::make_shared<StageTag>(StageTag{"imu_calibrator", now_ns()}));
+
+                if (src) {
+                    src->push(out_pkt);
+                }
             });
         add_sink_pad(sink);
     }
@@ -156,19 +162,33 @@ class TelemetrySink : public solis::Element {
  public:
     explicit TelemetrySink(std::string name) : Element(std::move(name)) {
         auto sink = std::make_shared<solis::SinkPad>(
-            "sink", solis::TypeDescriptor("sensor.*"), this, [this](const solis::PacketPtr& pkt) {
-                pkt->append_meta(std::make_shared<StageTag>(StageTag{_name, now_ns()}), "trace");
+            "sink", solis::TypeDescriptor("sensor.*"), this, [this](const solis::PacketPtr& in_pkt) {
+                if (!in_pkt) return;
 
-                const auto& type_name = pkt->type().name;
-                // Inside TelemetrySink sink callback:
+                // Shallow-clone Packet shell so metadata trace stays isolated per branch (0-copy payload)
+                auto pkt = in_pkt->shallow_clone();
+                pkt->append_meta(std::make_shared<StageTag>(StageTag{_name, now_ns()}));
+
+                const auto&        type_name = pkt->type().name;
                 std::ostringstream oss;
                 oss << std::fixed;
 
                 if (type_name == "sensor.imu") {
-                    auto imu = pkt->get<ImuData>();
+                    const auto* imu = pkt->view<ImuData>();
                     if (!imu) return;
 
-                    const auto  traces = pkt->get_all_meta<StageTag>("trace");
+                    double ax     = imu->accel_x;
+                    double az     = imu->accel_z;
+                    bool   is_cal = imu->calibrated;
+
+                    // Apply zero-copy calibration delta if attached by ImuCalibrator
+                    if (auto cal = pkt->get_meta<ImuCalibrationDelta>()) {
+                        ax += cal->bias_ax;
+                        az += cal->gravity_az;
+                        is_cal = cal->calibrated;
+                    }
+
+                    const auto  traces = pkt->get_all_meta<StageTag>();
                     std::string trace_str;
                     for (size_t i = 0; i < traces.size(); ++i) {
                         if (i > 0) trace_str += " -> ";
@@ -176,10 +196,10 @@ class TelemetrySink : public solis::Element {
                     }
 
                     oss << std::setprecision(3) << "[" << std::left << std::setw(13) << _name
-                        << "] IMU  seq=" << imu->seq << " calibrated=" << (imu->calibrated ? "YES" : "NO ")
-                        << " ax=" << imu->accel_x << " az=" << imu->accel_z << " | trace: [" << trace_str << "]\n";
+                        << "] IMU  seq=" << imu->seq << " calibrated=" << (is_cal ? "YES" : "NO ") << " ax=" << ax
+                        << " az=" << az << " | trace: [" << trace_str << "]\n";
                 } else if (type_name == "sensor.pose") {
-                    auto pose = pkt->get<PoseData>();
+                    const auto* pose = pkt->view<PoseData>();
                     if (!pose) return;
 
                     oss << std::setprecision(2) << "[" << std::left << std::setw(13) << _name

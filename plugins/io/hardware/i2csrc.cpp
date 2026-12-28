@@ -206,7 +206,7 @@ class I2CSrc : public Element {
         auto dyn_payload = std::make_shared<DynamicBytes>(std::move(rx_buf), timestamp_ns);
         auto pkt         = Packet::make<DynamicBytes>(std::move(dyn_payload), unit.type_name);
         if (!decoded_fields.empty()) {
-            pkt->set_meta<hw::FieldMap>(std::make_shared<hw::FieldMap>(std::move(decoded_fields)), "hw.fields");
+            pkt->append_meta<hw::FieldMap>(std::make_shared<hw::FieldMap>(std::move(decoded_fields)), "hw.fields");
         }
 
         if (_src_pad) {

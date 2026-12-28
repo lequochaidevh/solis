@@ -36,12 +36,14 @@ namespace {
 #define SOLIS_CORE_LOG_DEBUG(src, text) \
     solis::LogConfig::core_log(solis::extract_module_name(__FILE__), solis::MessageType::DEBUG, src, text)
 #define SOLIS_CORE_LOG_FLUSH() solis::LogConfig::core_log_flush()
+#define SOLIS_CORE_LOG_SCOPE() solis::CoreLogScope _solis_log_scope_##__LINE__
 #else
 #define SOLIS_CORE_LOG_ERROR(src, text) ((void)0)
 #define SOLIS_CORE_LOG_WARN(src, text)  ((void)0)
 #define SOLIS_CORE_LOG_INFO(src, text)  ((void)0)
 #define SOLIS_CORE_LOG_DEBUG(src, text) ((void)0)
 #define SOLIS_CORE_LOG_FLUSH()          ((void)0)
+#define SOLIS_CORE_LOG_SCOPE()          ((void)0)
 #endif
 
 enum class LogLevel : int { ERROR = 0, WARN = 1, INFO = 2, DEBUG = 3 };
@@ -131,6 +133,10 @@ class LogConfig {
 
     AnsiColors _colors{};
     LogLevel   _level{LogLevel::ERROR};
+};
+
+struct CoreLogScope {
+    ~CoreLogScope() noexcept { LogConfig::core_log_flush(); }
 };
 
 }  // namespace solis

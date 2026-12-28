@@ -44,7 +44,7 @@ int main() {
             auto     meta        = std::make_shared<TelemetryMeta>(
                 TelemetryMeta{current_seq, 42.5 + static_cast<double>(current_seq), (current_seq % 2 == 0)});
 
-            pkt->set_meta(meta);
+            pkt->append_meta(meta);
             std::cout << "\n[Src Probe] Attached seq=" << current_seq << "\n";
             return solis::Pad::CallbackReturnState::Continue;
         });

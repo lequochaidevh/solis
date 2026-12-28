@@ -52,6 +52,7 @@ void SinkPad::receive(const PacketPtr& packet) {
     if (_chain_cb) {
         _chain_cb(packet);
     }
+    SOLIS_CORE_LOG_SCOPE();
 }
 
 bool SrcPad::link(const std::shared_ptr<SinkPad>& sink) {
