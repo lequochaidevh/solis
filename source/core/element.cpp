@@ -1,12 +1,32 @@
 #include "element.hpp"
 
 namespace solis {
+namespace {
+
+    constexpr std::string_view property_error_to_string(solis::PropertyError err) noexcept {
+        switch (err) {
+            case solis::PropertyError::Success:
+                return "Success";
+            case solis::PropertyError::UnkownKey:
+                return "Unknown property key";
+            case solis::PropertyError::InvalidValue:
+                return "Invalid property value";
+            case solis::PropertyError::MissingRequest:
+                return "Missing required property";
+            case solis::PropertyError::InvalidConfig:
+                return "Invalid configuration";
+        }
+        return "Unknown property error";
+    }
+
+}  // namespace
 
 const std::string& Element::name() const { return _name; }
 
 State Element::state() const { return _state; }
 
 bool Element::set_state(State new_state) {
+    if (_state == new_state) return true;
     // Block upward state transitions when an unacknowledged property error is active
     if (new_state != State::SOLIS_NULL && _prop_error != PropertyError::Success) {
         post_message(
@@ -15,10 +35,9 @@ bool Element::set_state(State new_state) {
             static_cast<int>(_prop_error));
         return false;
     }
-    _initialized = true;
-    if (_state == new_state) return true;
     if (!on_state_change(_state, new_state)) return false;
-    _state = new_state;
+    _state       = new_state;
+    _has_started = true;
     return true;
 }
 
@@ -35,11 +54,20 @@ std::shared_ptr<SinkPad> Element::get_sink_pad(const std::string& name) {
 void Element::set_property(const std::string& key, const std::string& value) {
     PropertyError err = on_property_changed(key, value);
     if (err != PropertyError::Success) {
-        _prop_error = err;
-        _prop_error_msg += (err == PropertyError::UnkownKey)
-                               ? "\nUnknown property '" + key + "' on '" + type_name() + "'"
-                               : "\nInvalid value '" + value + "' for property '" + key + "' on '" + type_name() + "'";
-        post_message(MessageType::ERROR, _prop_error_msg, "", static_cast<int>(_prop_error));
+        static constexpr size_t kMaxErrorMsgBytes = 254;
+        static constexpr size_t kMaxValuePreview  = 32;
+        _prop_error                               = err;
+        std::string safe_val = (value.size() > kMaxValuePreview) ? value.substr(0, kMaxValuePreview) + "..." : value;
+        std::string detail   = std::string(property_error_to_string(err)) + ": key='" + key + "', value='" + safe_val +
+                             "' on '" + type_name() + "'";
+        // Accumulate into bounded _prop_error_msg; suppress further appends once limit is reached
+        if (_prop_error_msg.size() + detail.size() + 2 <= kMaxErrorMsgBytes) {
+            if (!_prop_error_msg.empty()) {
+                _prop_error_msg += "; ";
+            }
+            _prop_error_msg += detail;
+        }
+        post_message(MessageType::ERROR, detail, "key=" + key, static_cast<int>(err));
         return;
     }
     _properties[key] = value;
@@ -49,7 +77,7 @@ bool Element::acknowledge_property_error() {
     // Disallow clearing initialization errors in SOLIS_NULL to prevent bypassing
     // startup validation and running a misconfigured pipeline with silent defaults.
     // Allowed once the element has already passed initial validation (> SOLIS_NULL).
-    if (!_initialized) return false;
+    if (!_has_started) return false;
     post_message(MessageType::INFO, _prop_error_msg, "", static_cast<int>(_prop_error));
     _prop_error     = PropertyError::Success;
     _prop_error_msg = "";

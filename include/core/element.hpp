@@ -75,8 +75,9 @@ class Element {
 
  private:
     std::weak_ptr<Bus> _bus;  // Weak reference so elements never cause circular ownership
-    PropertyError      _prop_error{PropertyError::Success};
-    std::string        _prop_error_msg{""};
-    bool               _initialized{false};
+
+    PropertyError _prop_error{PropertyError::Success};
+    std::string   _prop_error_msg{""};
+    bool          _has_started{false};
 };
 }  // namespace solis

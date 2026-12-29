@@ -3,6 +3,7 @@
 
 #include "core/bus.hpp"
 #include "core/element.hpp"
+#include "core/pipeline.hpp"
 
 namespace {
 
@@ -121,6 +122,14 @@ TEST(ElementPropertyTest, RuntimeErrorAfterReadyCanBeClearedAndResumed) {
     elem.set_property("interval-ms", "-10");
     EXPECT_EQ(elem.interval_ms(), 100);  // Previous valid value preserved
 
+    auto watch_id = bus->add_watch(
+        [](const solis::MessagePtr& msg) -> bool {
+            if (!msg) return true;
+            solis::LogConfig::instance().print_bus_message(*msg);
+            return true;  // Keep watch active
+        },
+        solis::MessageType::ANY);
+
     // Downward transition to PAUSED still succeeds
     EXPECT_TRUE(elem.set_state(solis::State::SOLIS_NULL));
 
@@ -130,4 +139,5 @@ TEST(ElementPropertyTest, RuntimeErrorAfterReadyCanBeClearedAndResumed) {
     // Clear error state (allowed since _state != SOLIS_NULL) and resume PLAYING
     EXPECT_TRUE(elem.acknowledge_property_error());
     EXPECT_TRUE(elem.set_state(solis::State::SOLIS_PLAYING));
+    bus->remove_watch(watch_id);
 }
