@@ -7,7 +7,7 @@ foreach(example_name ${EXAMPLE_DIR})
         )
         if(EXAMPLE_SOURCES)
             add_executable(${example_name} ${EXAMPLE_SOURCES})
-            target_link_libraries(${example_name} PRIVATE solis)
+            target_link_libraries(${example_name} PRIVATE solis solis_generated)
 
             set_target_properties(${example_name} PROPERTIES
                 RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/examples"

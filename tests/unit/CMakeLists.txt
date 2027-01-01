@@ -11,6 +11,7 @@ target_include_directories(app-test PRIVATE
 
 target_link_libraries(app-test PRIVATE
     solis
+    solis_generated
     GTest::gtest
     GTest::gtest_main
     dl

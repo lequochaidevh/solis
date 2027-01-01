@@ -91,6 +91,28 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tools/CMakeLists.txt)
     add_subdirectory(tools)
 endif()
 
+# 2. Define an INTERFACE library representing the generated header
+set(SOLIS_GENERATED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/generated")
+set(SOLIS_GENERATED_HEADER "${SOLIS_GENERATED_DIR}/elements_interface.hpp")
+get_property(ALL_SOLIS_PLUGINS GLOBAL PROPERTY SOLIS_PLUGIN_TARGETS)
+
+add_custom_command(
+    OUTPUT "${SOLIS_GENERATED_HEADER}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${SOLIS_GENERATED_DIR}"
+    COMMAND "${CMAKE_BINARY_DIR}/tools/solis-generate"
+            -d "${CMAKE_BINARY_DIR}/plugins"
+            --codegen -o "${SOLIS_GENERATED_HEADER}"
+    DEPENDS solis-generate ${ALL_SOLIS_PLUGINS}
+    COMMENT "Auto-generating typed C++ wrappers -> ${SOLIS_GENERATED_HEADER}"
+    VERBATIM
+)
+
+add_custom_target(solis_codegen DEPENDS "${SOLIS_GENERATED_HEADER}")
+
+add_library(solis_generated INTERFACE)
+target_include_directories(solis_generated INTERFACE "${SOLIS_GENERATED_DIR}")
+add_dependencies(solis_generated solis_codegen)
+
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/examples/CMakeLists.txt)
     # enable_testing()
     add_subdirectory(examples)
