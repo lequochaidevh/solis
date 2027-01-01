@@ -28,5 +28,28 @@ int main() {
         return 1;
     }
 
+    // 1. Validate the entire pipeline expression at COMPILE TIME:
+    //    - Syntax errors ('! !', missing element, unterminated quotes) -> Compile error!
+    //    - Unknown plugin name ('timerscr') -> Compile error!
+    //    - Unknown property key ('interval_ms') -> Compile error!
+    //    - Invalid value type ('interval-ms=abc' or 'format=xml') -> Compile error!
+    constexpr auto kPipelineExpr = solis::gen::compile_launch(
+        "timersrc name=sensor interval-ms=500 message=\"HELLO SOLIS\" ! "
+        "tee name=t "
+        "t. ! queue ! consolesink name=raw_out format=text "
+        "t. ! queue ! consolesink name=hex_out format=hex max-bytes=64");
+    static_assert(kPipelineExpr.valid, "SOLIS Pipeline expression failed compile-time validation!");
+
+    // 2. Instantiate the actual Pipeline at RUNTIME (zero string-parsing overhead):
+    const auto kPipe = solis::gen::instantiate_launch(kPipelineExpr);
+    if (!kPipe) {
+        return 1;
+    }
+
+    // 3. Start the Pipeline and report solis::Result:
+    if (!solis::report(kPipe->set_state(solis::State::SOLIS_PLAYING), "start pipeline")) {
+        return 1;
+    }
+
     return 0;
 }

@@ -72,6 +72,8 @@ target_link_libraries(solis
 target_compile_options(solis PRIVATE -Wall -Wextra -Wpedantic)
 
 # Helper function for building SOLIS plugins into build/plugins/
+set_property(GLOBAL PROPERTY SOLIS_PLUGIN_TARGETS "")
+
 function(solis_add_plugin target_name)
     add_library(${target_name} MODULE ${ARGN})
     target_link_libraries(${target_name} PRIVATE solis)
@@ -80,6 +82,8 @@ function(solis_add_plugin target_name)
         LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/plugins
     )
+    # Register every plugin target globally so codegen depends on all of them
+    set_property(GLOBAL APPEND PROPERTY SOLIS_PLUGIN_TARGETS ${target_name})
 endfunction()
 
 # Subdirectories (enabled automatically once created)
