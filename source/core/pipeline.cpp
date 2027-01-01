@@ -1,18 +1,20 @@
 #include "pipeline.hpp"
 
 namespace solis {
-std::shared_ptr<Pipeline> solis::Pipeline::parse_launch(const std::string& pipeline_desc, std::string* error_msg) {
+std::shared_ptr<Pipeline> solis::Pipeline::parse_launch(const std::string& pipeline_desc, std::string* error_msg,
+                                                        bool enable_bus_watch) {
     std::istringstream       iss(pipeline_desc);
     std::vector<std::string> tokens;
     std::string              tok;
     while (iss >> tok) {
         tokens.push_back(std::move(tok));
     }
-    return parse_tokens(tokens, error_msg);
+    return parse_tokens(tokens, error_msg, enable_bus_watch);
 }
 
-std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>& tokens, std::string* error_msg) {
-    auto set_err = [&](const std::string& msg) -> std::shared_ptr<Pipeline> {
+std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>& tokens, std::string* error_msg,
+                                                 bool enable_bus_watch) {
+    auto set_err = [&](std::string_view msg) -> std::shared_ptr<Pipeline> {
         if (error_msg)
             *error_msg = msg;
         else
@@ -107,13 +109,16 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
     auto bus = pipe->get_bus();
 
     // Push Watch: prints log immediately on the posting thread with zero queue latency
-    auto watch_id = bus->add_watch(
-        [](const solis::MessagePtr& msg) -> bool {
-            if (!msg) return true;
-            LogConfig::instance().print_bus_message(*msg);
-            return true;  // Keep watch active
-        },
-        solis::MessageType::ANY);
+    uint64_t watch_id = 0;
+    if (enable_bus_watch) {
+        watch_id = bus->add_watch(
+            [](const solis::MessagePtr& msg) -> bool {
+                if (!msg) return true;
+                LogConfig::instance().print_bus_message(*msg);
+                return true;  // Keep watch active
+            },
+            solis::MessageType::ANY);
+    }
 
     for (size_t i = 0; i < specs.size(); ++i) {
         const auto& spec      = specs[i];
@@ -126,7 +131,7 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
         pipe->add_element(elem);
 
         for (const auto& [k, v] : spec.properties) {
-            elem->set_property(k, v);
+            if (auto result = elem->set_property(k, v); is_err(result)) set_err(result_to_string(result));
         }
     }
 
@@ -144,12 +149,16 @@ std::shared_ptr<Pipeline> Pipeline::parse_tokens(const std::vector<std::string>&
                            : (dst_elem->get_sink_pad(dst_pad_name) ? dst_elem->get_sink_pad(dst_pad_name)
                                                                    : dst_elem->request_sink_pad(dst_pad_name));
 
-        if (!src_pad || !dst_pad || !src_pad->link(dst_pad)) {
-            return set_err("Failed to link " + src_elem->name() + " -> " + dst_elem->name());
+        if (!src_pad || !dst_pad) {
+            return set_err("Failed to link " + src_elem->name() + " -> " + dst_elem->name() + ": pad not found");
+        }
+
+        if (auto res = src_pad->link(dst_pad); is_err(res)) {
+            return set_err(result_to_string(res));
         }
     }
 
-    bus->remove_watch(watch_id);
+    if (watch_id) bus->remove_watch(watch_id);
 
     return pipe;
 }
@@ -173,19 +182,19 @@ std::shared_ptr<Element> Pipeline::get_element_by_name(const std::string& name) 
 
 BusPtr Pipeline::get_bus() const noexcept { return _pipeline_bus; }
 
-bool Pipeline::on_state_change(State old_s, State new_s) {
+Result Pipeline::on_state_change(State old_s, State new_s) {
     if (new_s > old_s) {
         // Start from downstream (sink) to upstream (source)
         for (auto it = _elements.rbegin(); it != _elements.rend(); ++it) {
-            if (!(*it)->set_state(new_s)) return false;
+            if (auto result = (*it)->set_state(new_s); is_err(result)) return result;
         }
     } else {
         // Stop from upstream (source) to downstream (sink)
         for (auto& elem : _elements) {
-            if (!elem->set_state(new_s)) return false;
+            if (auto result = elem->set_state(new_s); is_err(result)) return result;
         }
     }
-    return true;
+    return Result::Ok;
 }
 
 }  // namespace solis

@@ -33,22 +33,22 @@ class RuleMap : public Element {
         add_sink_pad(std::make_shared<SinkPad>("sink", TypeDescriptor("any"), this,
                                                [this](const PacketPtr& pkt) { on_packet(pkt); }));
 
-        set_property("location", "");
+        (void*)set_property("location", "");
     }
 
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "location") {
             _location = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(State /*old_s*/, State new_s) override {
+    solis::Result on_state_change(State /*old_s*/, State new_s) override {
         if (new_s == State::SOLIS_READY) {
-            return load_table();
+            return load_table() ? solis::Result::Ok : solis::Result::DataLoadFailed;
         }
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

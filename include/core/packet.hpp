@@ -1,6 +1,7 @@
 #pragma once
 #include "dynamic_bytes.hpp"
 #include "log.hpp"
+#include "result.hpp"
 
 #include <chrono>
 #include <cstdint>

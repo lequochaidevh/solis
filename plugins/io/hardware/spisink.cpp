@@ -16,8 +16,8 @@ class SPISink : public Element {
                                               [this](const PacketPtr& pkt) { handle_packet(pkt); });
         add_sink_pad(_sink_pad);
 
-        set_property("device", "/dev/spidev0");
-        set_property("location", "");
+        (void*)set_property("device", "/dev/spidev0");
+        (void*)set_property("location", "");
     }
 
     ~SPISink() override {
@@ -25,23 +25,23 @@ class SPISink : public Element {
         _bus.close_all();
     }
 
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "device") {
             _device = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "location") {
             _location = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(State /*old_s*/, State new_s) override {
+    solis::Result on_state_change(State /*old_s*/, State new_s) override {
         std::lock_guard<std::mutex> lock(_io_mtx);
 
         if (new_s == State::SOLIS_READY || new_s == State::SOLIS_PLAYING) {
             if (!load_table()) {
-                return false;
+                return solis::Result::DataLoadFailed;
             }
             if (!_bus.has_slaves()) {
                 for (const auto& cfg : _slave_configs) {
@@ -50,7 +50,7 @@ class SPISink : public Element {
                     if (!_bus.open_slave(_device, cfg, err_msg, err_code)) {
                         post_message(MessageType::ERROR, "spisink: " + err_msg, _device, err_code);
                         _bus.close_all();
-                        return false;
+                        return solis::Result::DeviceOpenFailed;
                     }
                 }
             }
@@ -58,7 +58,7 @@ class SPISink : public Element {
             _bus.close_all();
         }
 
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

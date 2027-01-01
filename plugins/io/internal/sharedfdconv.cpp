@@ -27,27 +27,27 @@ class SharedFdConv : public Element {
         add_sink_pad(std::make_shared<SinkPad>("sink", TypeDescriptor("any"), this,
                                                [this](const PacketPtr& pkt) { on_packet(pkt); }));
 
-        set_property("direction", "auto");
-        set_property("type", "");
-        set_property("max-bytes", "4096");
-        set_property("offset", "0");
-        set_property("seal", "true");
+        (void*)set_property("direction", "auto");
+        (void*)set_property("type", "");
+        (void*)set_property("max-bytes", "4096");
+        (void*)set_property("offset", "0");
+        (void*)set_property("seal", "true");
     }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "direction") {
             _direction = value.empty() ? "auto" : value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "type") {
             _out_type = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "max-bytes") {
             try {
                 size_t sz = std::stoull(value);
                 if (sz > 0) {
                     _max_bytes = sz;
-                    return solis::PropertyError::Success;
+                    return solis::Result::Ok;
                 }
             } catch (...) {
             }
@@ -56,15 +56,15 @@ class SharedFdConv : public Element {
                 long long off = std::stoll(value);
                 if (off >= 0) {
                     _offset = static_cast<off_t>(off);
-                    return solis::PropertyError::Success;
+                    return solis::Result::Ok;
                 }
             } catch (...) {
             }
         } else if (key == "seal") {
             _seal = (value == "true" || value == "1");
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
  private:

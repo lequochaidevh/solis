@@ -24,31 +24,31 @@ class Watchdog : public Element {
         add_sink_pad(std::make_shared<SinkPad>("sink", TypeDescriptor("any"), this,
                                                [this](const PacketPtr& pkt) { on_packet(pkt); }));
 
-        set_property("timeout-ms", "1000");
-        set_property("fatal", "false");
+        (void*)set_property("timeout-ms", "1000");
+        (void*)set_property("fatal", "false");
     }
 
     ~Watchdog() override { stop_monitor(); }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "timeout-ms") {
             try {
                 int ms = std::stoi(value);
                 if (ms > 0) {
                     _timeout_ms = ms;
-                    return solis::PropertyError::Success;
+                    return solis::Result::Ok;
                 }
             } catch (...) {
             }
         } else if (key == "fatal") {
             _fatal = (value == "true" || value == "1");
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(State old_s, State new_s) override {
+    solis::Result on_state_change(State old_s, State new_s) override {
         (void)old_s;
         if (new_s == State::SOLIS_PLAYING && !_running.load(std::memory_order_acquire)) {
             _last_seen_ns.store(now_ns(), std::memory_order_release);
@@ -61,7 +61,8 @@ class Watchdog : public Element {
         } else if (new_s < State::SOLIS_PLAYING && _running.load(std::memory_order_acquire)) {
             stop_monitor();
         }
-        return true;
+
+        return solis::Result::Ok;
     }
 
  private:

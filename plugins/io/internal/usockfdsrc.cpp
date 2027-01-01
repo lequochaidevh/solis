@@ -47,34 +47,34 @@ class USockFdSrc : public solis::Element {
     explicit USockFdSrc(std::string name) : Element(std::move(name)) {
         _src_pad = std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("any"), this);
         add_src_pad(_src_pad);
-        set_property("socket-path", "/tmp/solis_unixfd.sock");
+        (void*)set_property("socket-path", "/tmp/solis_unixfd.sock");
     }
 
     ~USockFdSrc() override { stop_receiver(); }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "socket-path") {
             _socket_path = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(solis::State old_s, solis::State new_s) override {
+    solis::Result on_state_change(solis::State old_s, solis::State new_s) override {
         (void)old_s;
         if (new_s == solis::State::SOLIS_PLAYING && !_running.load(std::memory_order_acquire)) {
             if (_socket_path.size() >= sizeof(sockaddr_un::sun_path)) {
                 post_message(solis::MessageType::ERROR, "usockfdsrc: socket-path too long: " + _socket_path,
                              _socket_path, ENAMETOOLONG);
-                return false;
+                return solis::Result::DeviceOpenFailed;
             }
             int efd = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
             if (efd < 0) {
                 const int err = errno;
                 post_message(solis::MessageType::ERROR,
                              "usockfdsrc: eventfd failed: " + std::string(std::strerror(err)), _socket_path, err);
-                return false;
+                return solis::Result::DeviceOpenFailed;
             }
             _stop_efd.reset(efd);
             _running.store(true, std::memory_order_release);
@@ -82,7 +82,7 @@ class USockFdSrc : public solis::Element {
         } else if (new_s < solis::State::SOLIS_PLAYING && _running.load(std::memory_order_acquire)) {
             stop_receiver();
         }
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

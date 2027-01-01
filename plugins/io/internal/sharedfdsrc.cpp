@@ -21,44 +21,44 @@ class SharedFdSrc : public solis::Element {
         _src_pad = std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("any"), this);
         add_src_pad(_src_pad);
 
-        set_property("location", "");
-        set_property("mode", "ro");
-        set_property("interval-ms", "1000");
-        set_property("loop", "false");
+        (void*)set_property("location", "");
+        (void*)set_property("mode", "ro");
+        (void*)set_property("interval-ms", "1000");
+        (void*)set_property("loop", "false");
     }
 
     ~SharedFdSrc() override { stop_worker(); }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "location") {
             _location = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "mode") {
             _mode = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "interval-ms") {
             try {
                 int ms = std::stoi(value);
                 if (ms > 0) {
                     _interval_ms = ms;
-                    return solis::PropertyError::Success;
+                    return solis::Result::Ok;
                 }
             } catch (...) {
             }
         } else if (key == "loop") {
             _loop = (value == "true" || value == "1");
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(solis::State old_s, solis::State new_s) override {
+    solis::Result on_state_change(solis::State old_s, solis::State new_s) override {
         (void)old_s;
         if (new_s == solis::State::SOLIS_PLAYING && !_running.load(std::memory_order_acquire)) {
             if (_location.empty()) {
                 post_message(solis::MessageType::ERROR, "sharedfdsrc: location property is empty");
-                return false;
+                return solis::Result::DataLoadFailed;
             }
             {
                 std::lock_guard<std::mutex> lock(_mtx);
@@ -68,7 +68,7 @@ class SharedFdSrc : public solis::Element {
         } else if (new_s < solis::State::SOLIS_PLAYING && _running.load(std::memory_order_acquire)) {
             stop_worker();
         }
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

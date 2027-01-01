@@ -18,17 +18,17 @@ class Valve : public Element {
         add_sink_pad(std::make_shared<SinkPad>("sink", TypeDescriptor("any"), this,
                                                [this](const PacketPtr& pkt) { on_packet(pkt); }));
 
-        set_property("drop", "false");
+        (void*)set_property("drop", "false");
     }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "drop") {
             const bool next = (value == "true" || value == "1");
             _drop.store(next, std::memory_order_release);
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
  private:

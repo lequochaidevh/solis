@@ -93,7 +93,7 @@ class Pipeline:
             raise RuntimeError(f"SOLIS parse_launch failed: {err.value.decode()}")
         return self
 
-    def set_state(self, state: State) -> bool:
+    def(void*)set_state(self, state: State) -> bool:
         return bool(self._lib.solis_c_pipeline_set_state(self._handle, int(state)))
 
     def set_property(self, element: str, key: str, value: str) -> bool:

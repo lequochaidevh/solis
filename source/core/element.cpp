@@ -1,44 +1,24 @@
 #include "element.hpp"
 
 namespace solis {
-namespace {
+const std::string& Element::name() const noexcept { return _name; }
 
-    constexpr std::string_view property_error_to_string(solis::PropertyError err) noexcept {
-        switch (err) {
-            case solis::PropertyError::Success:
-                return "Success";
-            case solis::PropertyError::UnkownKey:
-                return "Unknown property key";
-            case solis::PropertyError::InvalidValue:
-                return "Invalid property value";
-            case solis::PropertyError::MissingRequest:
-                return "Missing required property";
-            case solis::PropertyError::InvalidConfig:
-                return "Invalid configuration";
-        }
-        return "Unknown property error";
-    }
+State Element::state() const noexcept { return _state; }
 
-}  // namespace
-
-const std::string& Element::name() const { return _name; }
-
-State Element::state() const { return _state; }
-
-bool Element::set_state(State new_state) {
-    if (_state == new_state) return true;
+Result Element::set_state(State new_state) {
     // Block upward state transitions when an unacknowledged property error is active
-    if (new_state != State::SOLIS_NULL && _prop_error != PropertyError::Success) {
+    if (new_state != State::SOLIS_NULL && _prop_error != Result::Ok) {
         post_message(
             MessageType::ERROR,
             "Inspect the ERROR above and call acknowledge_property_error() (available after READY) before retrying", "",
             static_cast<int>(_prop_error));
-        return false;
+        return Result::InvalidConfig;
     }
-    if (!on_state_change(_state, new_state)) return false;
+    if (_state == new_state) return solis::Result::Ok;
+    if (auto result = on_state_change(_state, new_state); is_err(result)) return result;
     _state       = new_state;
     _has_started = true;
-    return true;
+    return Result::Ok;
 }
 
 std::shared_ptr<SrcPad> Element::get_src_pad(const std::string& name) {
@@ -51,9 +31,9 @@ std::shared_ptr<SinkPad> Element::get_sink_pad(const std::string& name) {
     return (it != _sink_pads.end()) ? it->second : nullptr;
 }
 
-void Element::set_property(const std::string& key, const std::string& value) {
-    PropertyError err = on_property_changed(key, value);
-    if (err != PropertyError::Success) {
+Result Element::set_property(const std::string& key, const std::string& value) {
+    Result err = on_property_changed(key, value);
+    if (err != Result::Ok) {
         static constexpr size_t kMaxErrorMsgBytes = 320;
         static constexpr size_t kMaxValuePreview  = 12;
         _prop_error                               = err;
@@ -64,24 +44,25 @@ void Element::set_property(const std::string& key, const std::string& value) {
             if (!_prop_error_msg.empty()) {
                 _prop_error_msg += "; ";
             }
-            _prop_error_msg += std::string(property_error_to_string(err)) + ": key='" + safe_key + "', value='" +
-                               safe_val + "' on '" + name() + "'";
+            _prop_error_msg += std::string(result_to_string(err)) + ": key='" + safe_key + "', value='" + safe_val +
+                               "' on '" + name() + "'";
         }
         post_message(MessageType::ERROR, _prop_error_msg, "key=" + key, static_cast<int>(err));
-        return;
+        return _prop_error;
     }
     _properties[key] = value;
+    return Result::Ok;
 }
 
-bool Element::acknowledge_property_error() {
+Result Element::acknowledge_property_error() {
     // Disallow clearing initialization errors in SOLIS_NULL to prevent bypassing
     // startup validation and running a misconfigured pipeline with silent defaults.
     // Allowed once the element has already passed initial validation (> SOLIS_NULL).
-    if (!_has_started) return false;
+    if (!_has_started) return Result::NotReady;
     post_message(MessageType::WARNING, _prop_error_msg, "", static_cast<int>(_prop_error));
-    _prop_error     = PropertyError::Success;
+    _prop_error     = Result::Ok;
     _prop_error_msg = "";
-    return true;
+    return _prop_error;
 }
 
 std::string Element::get_property(const std::string& key, const std::string& default_val) const {
@@ -89,12 +70,12 @@ std::string Element::get_property(const std::string& key, const std::string& def
     return (it != _properties.end()) ? it->second : default_val;
 }
 
-const std::unordered_map<std::string, std::string>& Element::properties() const { return _properties; }
+const std::unordered_map<std::string, std::string>& Element::properties() const noexcept { return _properties; }
 
-bool Element::link_to(Element& next, const std::string& src_name, const std::string& sink_name) {
+Result Element::link_to(Element& next, const std::string& src_name, const std::string& sink_name) {
     auto src  = get_src_pad(src_name);
     auto sink = next.get_sink_pad(sink_name);
-    return (src && sink) ? src->link(sink) : false;
+    return (src && sink) ? src->link(sink) : Result::PadNotFound;
 }
 
 std::shared_ptr<SrcPad> Element::request_src_pad(const std::string& name_prefix) { return get_src_pad(name_prefix); }
@@ -103,7 +84,7 @@ std::shared_ptr<SinkPad> Element::request_sink_pad(const std::string& name_prefi
 
 void Element::set_bus(const BusPtr& bus) {
     _bus = bus;
-    if (_prop_error != PropertyError::Success && !_prop_error_msg.empty()) {
+    if (_prop_error != Result::Ok && !_prop_error_msg.empty()) {
         post_message(MessageType::ERROR, _prop_error_msg, "", static_cast<int>(_prop_error));
     }
 }

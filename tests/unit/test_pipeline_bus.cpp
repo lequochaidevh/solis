@@ -14,8 +14,8 @@ class FailingPropElement : public solis::Element {
     explicit FailingPropElement(std::string name) : solis::Element(std::move(name)) {}
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& /*key*/, const std::string& /*value*/) override {
-        return solis::PropertyError::UnkownKey;
+    solis::Result on_property_changed(const std::string& /*key*/, const std::string& /*value*/) override {
+        return solis::Result::UnknownKey;
     }
 };
 
@@ -42,14 +42,12 @@ TEST(PipelineBusTest, WatchCapturesErrorsFromMultipleElements) {
     pipe.add_element(e1);
     pipe.add_element(e2);
 
-    e1->set_property("bad_prop_1", "1");
-    e2->set_property("bad_prop_2", "2");
+    EXPECT_EQ(e1->set_property("bad_prop_1", "1"), solis::Result::UnknownKey);
+    EXPECT_EQ(e2->set_property("bad_prop_2", "2"), solis::Result::UnknownKey);
 
     EXPECT_EQ(error_sources.size(), 2u);
-    EXPECT_FALSE(pipe.set_state(solis::State::SOLIS_READY));
+    EXPECT_EQ(pipe.set_state(solis::State::SOLIS_READY), solis::Result::InvalidConfig);
     EXPECT_EQ(error_sources.size(), 3u);
     EXPECT_EQ(error_sources[0], "elem_alpha");
     EXPECT_EQ(error_sources[1], "elem_beta");
-
-    bus->remove_watch(watch_id);
 }

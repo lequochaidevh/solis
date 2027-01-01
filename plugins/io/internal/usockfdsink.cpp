@@ -18,7 +18,7 @@
 class USockFdSink : public solis::Element {
  public:
     explicit USockFdSink(std::string name) : Element(std::move(name)) {
-        set_property("socket-path", "/tmp/solis_unixfd.sock");
+        (void*)set_property("socket-path", "/tmp/solis_unixfd.sock");
 
         add_sink_pad(std::make_shared<solis::SinkPad>("sink", solis::TypeDescriptor("any"), this,
                                                       [this](const solis::PacketPtr& pkt) { send_fd(pkt); }));
@@ -27,23 +27,23 @@ class USockFdSink : public solis::Element {
     ~USockFdSink() override { close_sockets(); }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "socket-path") {
             _socket_path = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(solis::State old_s, solis::State new_s) override {
+    solis::Result on_state_change(solis::State old_s, solis::State new_s) override {
         (void)old_s;
         if ((new_s == solis::State::SOLIS_READY || new_s == solis::State::SOLIS_PLAYING) && _listen_fd < 0) {
-            return open_socket();
+            return open_socket() ? solis::Result::Ok : solis::Result::DeviceOpenFailed;
         }
         if (new_s == solis::State::SOLIS_NULL) {
             close_sockets();
         }
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

@@ -20,8 +20,8 @@
 class UdpSink : public solis::Element {
  public:
     explicit UdpSink(std::string name) : Element(std::move(name)) {
-        set_property("host", "127.0.0.1");
-        set_property("port", "5000");
+        (void*)set_property("host", "127.0.0.1");
+        (void*)set_property("port", "5000");
 
         auto sink = std::make_shared<solis::SinkPad>("sink", solis::TypeDescriptor("any"), this,
                                                      [this](const solis::PacketPtr& pkt) { send_packet(pkt); });
@@ -31,32 +31,32 @@ class UdpSink : public solis::Element {
     ~UdpSink() override { close_socket(); }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "host") {
             _host = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "port") {
             try {
                 int p = std::stoi(value);
                 if (p > 0 && p <= 65535) {
                     _port = static_cast<uint16_t>(p);
-                    return solis::PropertyError::Success;
+                    return solis::Result::Ok;
                 }
             } catch (...) {
             }
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(solis::State old_s, solis::State new_s) override {
+    solis::Result on_state_change(solis::State old_s, solis::State new_s) override {
         (void)old_s;
         if ((new_s == solis::State::SOLIS_READY || new_s == solis::State::SOLIS_PLAYING) && _sock_fd < 0) {
-            return open_socket();
+            return open_socket() ? solis::Result::Ok : solis::Result::DeviceOpenFailed;
         }
         if (new_s == solis::State::SOLIS_NULL) {
             close_socket();
         }
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

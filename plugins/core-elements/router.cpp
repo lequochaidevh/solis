@@ -17,8 +17,8 @@
 class Router : public solis::Element {
  public:
     explicit Router(std::string name) : Element(std::move(name)) {
-        set_property("routes", "");
-        set_property("location", "");
+        (void*)set_property("routes", "");
+        (void*)set_property("location", "");
     }
 
     // Allocate a new input pad for each upstream link (sink_0, sink_1, ...)
@@ -74,20 +74,20 @@ class Router : public solis::Element {
     }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "routes") {
             if (!value.empty()) {
                 parse_inline_routes(value);
             }
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
         if (key == "location" || key == "config") {
             if (!value.empty()) {
                 load_json_file(value);
             }
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
  private:

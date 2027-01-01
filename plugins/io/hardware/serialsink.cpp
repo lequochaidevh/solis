@@ -25,9 +25,9 @@ class SerialSink : public Element {
         add_sink_pad(std::make_shared<SinkPad>("sink", TypeDescriptor("any"), this,
                                                [this](const PacketPtr& pkt) { handle_packet(pkt); }));
 
-        set_property("device", "/dev/ttyUSB0");
-        set_property("baudrate", "115200");
-        set_property("location", "");
+        (void*)set_property("device", "/dev/ttyUSB0");
+        (void*)set_property("baudrate", "115200");
+        (void*)set_property("location", "");
     }
 
     ~SerialSink() override {
@@ -35,25 +35,25 @@ class SerialSink : public Element {
         _bus.close();
     }
 
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         int parsed = 0;
         if (key == "device") {
             _device = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "location") {
             _location = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "baudrate" && hw::parse_int(value, parsed) && parsed >= 0) {
             _baudrate = static_cast<unsigned int>(parsed);
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(State old_s, State new_s) override {
+    solis::Result on_state_change(State old_s, State new_s) override {
         if (new_s == State::SOLIS_READY || new_s == State::SOLIS_PLAYING) {
             if (!load_table()) {
-                return false;
+                return solis::Result::DataLoadFailed;
             }
             std::lock_guard<std::mutex> lock(_write_mutex);
             if (!_bus.is_open()) {
@@ -62,7 +62,7 @@ class SerialSink : public Element {
                 if (!_bus.open(_device, _baudrate, O_WRONLY | O_NOCTTY | O_NONBLOCK, false, "serialsink", err_msg,
                                err_code, _char_size, _parity, _stop_bits)) {
                     post_message(MessageType::ERROR, err_msg, _device, err_code);
-                    return false;
+                    return solis::Result::DeviceOpenFailed;
                 }
             }
         }
@@ -71,7 +71,8 @@ class SerialSink : public Element {
             _bus.close();
             _routes.clear();
         }
-        return true;
+
+        return solis::Result::Ok;
     }
 
  private:

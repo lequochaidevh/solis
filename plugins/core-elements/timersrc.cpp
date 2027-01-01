@@ -7,25 +7,25 @@ class TimerSrc : public solis::Element {
  public:
     explicit TimerSrc(std::string name) : Element(std::move(name)) {
         add_src_pad(std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("text/plain"), this));
-        set_property("interval-ms", "500");
-        set_property("message", "ping");
+        (void*)set_property("interval-ms", "500");
+        (void*)set_property("message", "ping");
     }
 
-    ~TimerSrc() override { set_state(solis::State::SOLIS_NULL); }
+    ~TimerSrc() override { (void*)set_state(solis::State::SOLIS_NULL); }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "interval-ms") {
             _interval_ms = std::stoi(value);
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "message") {
             _message = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(solis::State old_s, solis::State new_s) override {
+    solis::Result on_state_change(solis::State old_s, solis::State new_s) override {
         (void)old_s;
         if (new_s == solis::State::SOLIS_PLAYING && !_running) {
             _running = true;
@@ -42,7 +42,7 @@ class TimerSrc : public solis::Element {
             _running = false;
             if (_worker.joinable()) _worker.join();
         }
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

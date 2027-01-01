@@ -55,12 +55,12 @@ void SinkPad::receive(const PacketPtr& packet) {
     SOLIS_CORE_LOG_SCOPE();
 }
 
-bool SrcPad::link(const std::shared_ptr<SinkPad>& sink) {
+Result SrcPad::link(const std::shared_ptr<SinkPad>& sink) {
     if (!sink || !_caps.is_compatible_with(sink->caps())) {
-        return false;  // Type mismatch!
+        return Result::PadTypeMismatch;
     }
     _peer = sink;
-    return true;
+    return Result::Ok;
 }
 
 void SrcPad::push(const PacketPtr& packet) {

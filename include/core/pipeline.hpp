@@ -16,12 +16,13 @@ class Pipeline : public Element {
         : Element(std::move(name)), _pipeline_bus(std::make_shared<Bus>()) {
         set_bus(_pipeline_bus);
     }
-    ~Pipeline() override { set_state(State::SOLIS_NULL); }
+    ~Pipeline() override { std::cout << "\n" << result_to_string(set_state(State::SOLIS_NULL)) << "\n"; }
     // Parse from a single description string (used in user C++ code)
-    static std::shared_ptr<Pipeline> parse_launch(const std::string& pipeline_desc, std::string* error_msg = nullptr);
+    static std::shared_ptr<Pipeline> parse_launch(const std::string& pipeline_desc, std::string* error_msg = nullptr,
+                                                  bool enable_bus_watch = true);
     // Parse from a token array (used directly from CLI argc/argv in solis-launch)
     static std::shared_ptr<Pipeline> parse_tokens(const std::vector<std::string>& tokens,
-                                                  std::string*                    error_msg = nullptr);
+                                                  std::string* error_msg = nullptr, bool enable_bus_watch = true);
     void                             add_element(const std::shared_ptr<Element>& elem);
     std::shared_ptr<Element>         get_element_by_name(const std::string& name) const;
     BusPtr                           get_bus() const noexcept;
@@ -37,7 +38,7 @@ class Pipeline : public Element {
     std::string to_mermaid(const std::string& direction = "LR", bool include_properties = true) const;
 
  protected:
-    bool on_state_change(State old_s, State new_s) override;
+    solis::Result on_state_change(State old_s, State new_s) override;
 
  private:
     struct ElementSpec {

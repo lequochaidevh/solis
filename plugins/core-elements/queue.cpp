@@ -27,10 +27,10 @@ class Queue : public solis::Element {
         add_sink_pad(sink);
     }
 
-    ~Queue() override { set_state(solis::State::SOLIS_NULL); }
+    ~Queue() override { (void*)set_state(solis::State::SOLIS_NULL); }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "max-size") {
             try {
                 size_t parsed = static_cast<size_t>(std::stoull(value));
@@ -39,10 +39,10 @@ class Queue : public solis::Element {
                     _max_size = parsed;
                 }
                 _cv_not_full.notify_all();
-                return solis::PropertyError::Success;
+                return solis::Result::Ok;
             } catch (const std::exception&) {
                 post_message(solis::MessageType::ERROR, "Invalid max-size value: " + value);
-                return solis::PropertyError::InvalidValue;
+                return solis::Result::InvalidValue;
             }
         } else if (key == "leaky") {
             LeakyMode mode;
@@ -55,7 +55,7 @@ class Queue : public solis::Element {
             } else {
                 post_message(solis::MessageType::ERROR,
                              "Invalid leaky mode '" + value + "' (expected: none, upstream, downstream)");
-                return solis::PropertyError::InvalidValue;
+                return solis::Result::InvalidValue;
             }
 
             {
@@ -63,12 +63,12 @@ class Queue : public solis::Element {
                 _leaky = mode;
             }
             _cv_not_full.notify_all();
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(solis::State old_s, solis::State new_s) override {
+    solis::Result on_state_change(solis::State old_s, solis::State new_s) override {
         (void)old_s;
         if (new_s == solis::State::SOLIS_PLAYING && !_running) {
             {
@@ -99,7 +99,7 @@ class Queue : public solis::Element {
             _cv_not_full.notify_all();
             if (_worker.joinable()) _worker.join();
         }
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

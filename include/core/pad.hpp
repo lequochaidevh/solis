@@ -67,9 +67,9 @@ class SrcPad : public Pad {
  public:
     SrcPad(std::string name, TypeDescriptor caps, Element* parent)
         : Pad(std::move(name), Direction::SRC, std::move(caps), parent) {}
-    bool link(const std::shared_ptr<SinkPad>& sink);
-    void push(const PacketPtr& packet);
-    bool is_linked() const;
+    Result link(const std::shared_ptr<SinkPad>& sink);
+    void   push(const PacketPtr& packet);
+    bool   is_linked() const;
 
     std::shared_ptr<SinkPad> peer() const;
 

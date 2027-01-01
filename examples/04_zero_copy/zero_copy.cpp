@@ -60,18 +60,18 @@ class SensorRigSrc : public solis::Element {
         add_src_pad(src);
     }
 
-    ~SensorRigSrc() override { set_state(solis::State::SOLIS_NULL); }
+    ~SensorRigSrc() override { (void*)set_state(solis::State::SOLIS_NULL); }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "interval-ms") {
             _interval_ms = std::stoi(value);
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(solis::State old_s, solis::State new_s) override {
+    solis::Result on_state_change(solis::State old_s, solis::State new_s) override {
         (void)old_s;
         if (new_s == solis::State::SOLIS_PLAYING && !_running) {
             _running = true;
@@ -115,7 +115,7 @@ class SensorRigSrc : public solis::Element {
             _running = false;
             if (_worker.joinable()) _worker.join();
         }
-        return true;
+        return solis::Result::Ok;
     }
 
  private:
@@ -230,7 +230,9 @@ int main() {
     auto pipeline = std::make_shared<solis::Pipeline>("robotics_pipeline");
 
     auto sensor_src = std::make_shared<SensorRigSrc>("rig0");
-    sensor_src->set_property("interval-ms", "1000");
+    if (auto result = sensor_src->set_property("interval-ms", "1000"); is_err(result)) {
+        std::cerr << result_to_string(result) << "\n";
+    }
 
     auto router = pm.create_element("router", "topic_router");
     auto tee    = pm.create_element("tee", "imu_tee");
@@ -244,7 +246,9 @@ int main() {
     }
 
     // Route "sensor.imu" -> src_0, "sensor.pose" -> src_1
-    router->set_property("routes", "sensor.imu:src_0; sensor.pose:src_1");
+    if (auto result = router->set_property("routes", "sensor.imu:src_0; sensor.pose:src_1"); is_err(result)) {
+        std::cerr << result_to_string(result) << "\n";
+    }
 
     auto calibrator = std::make_shared<ImuCalibrator>("calibrator0");
     auto raw_sink   = std::make_shared<TelemetrySink>("raw_logger");
@@ -286,13 +290,17 @@ int main() {
         solis::MessageType::ANY);
 
     std::cout << "Starting Binary Struct Pipeline (Press Ctrl+C to stop)...\n\n";
-    pipeline->set_state(solis::State::SOLIS_PLAYING);
+    if (auto result = pipeline->set_state(solis::State::SOLIS_PLAYING); is_err(result)) {
+        std::cerr << result_to_string(result) << "\n";
+    }
 
     while (!g_quit) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     bus->remove_watch(watch_id);
     std::cout << "\nStopping pipeline...\n";
-    pipeline->set_state(solis::State::SOLIS_NULL);
+    if (auto result = pipeline->set_state(solis::State::SOLIS_NULL); is_err(result)) {
+        std::cerr << result_to_string(result) << "\n";
+    }
     return 0;
 }

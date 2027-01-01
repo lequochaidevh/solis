@@ -32,9 +32,9 @@ class SerialSrc : public Element {
         _src_pad = std::make_shared<SrcPad>("src", TypeDescriptor("any"), this);
         add_src_pad(_src_pad);
 
-        set_property("device", "/dev/ttyUSB0");
-        set_property("baudrate", "115200");
-        set_property("location", "");
+        (void*)set_property("device", "/dev/ttyUSB0");
+        (void*)set_property("baudrate", "115200");
+        (void*)set_property("location", "");
     }
 
     ~SerialSrc() override {
@@ -42,25 +42,25 @@ class SerialSrc : public Element {
         _bus.close();
     }
 
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         int parsed = 0;
         if (key == "device") {
             _device = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "location") {
             _location = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "baudrate" && hw::parse_int(value, parsed) && parsed >= 0) {
             _baudrate = static_cast<unsigned int>(parsed);
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(State old_s, State new_s) override {
+    solis::Result on_state_change(State old_s, State new_s) override {
         if (new_s == State::SOLIS_READY || new_s == State::SOLIS_PLAYING) {
             if (!load_protocol()) {
-                return false;
+                return solis::Result::DataLoadFailed;
             }
             if (!_bus.is_open()) {
                 std::string err_msg;
@@ -68,7 +68,7 @@ class SerialSrc : public Element {
                 if (!_bus.open(_device, _baudrate, O_RDONLY | O_NOCTTY | O_NONBLOCK, true, "serialsrc", err_msg,
                                err_code, _char_size, _parity, _stop_bits)) {
                     post_message(MessageType::ERROR, err_msg, _device, err_code);
-                    return false;
+                    return solis::Result::DeviceOpenFailed;
                 }
             }
         }
@@ -85,7 +85,7 @@ class SerialSrc : public Element {
             _fields.clear();
         }
 
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

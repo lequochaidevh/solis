@@ -92,15 +92,17 @@ int main(int argc, char** argv) {
 
     // Start pipeline execution
     std::cout << "Setting pipeline to READY... \n";
-    if (!pipeline->set_state(solis::State::SOLIS_READY)) {
+    if (auto result = pipeline->set_state(solis::State::SOLIS_READY); is_err(result)) {
         std::cerr << "Failed to set pipeline state to READY\n";
+        std::cerr << result_to_string(result) << "\n";
         return 1;
     }
 
     // Start pipeline execution
     std::cout << "Setting pipeline to PLAYING... (Press Ctrl+C to stop)\n";
-    if (!pipeline->set_state(solis::State::SOLIS_PLAYING)) {
+    if (auto result = pipeline->set_state(solis::State::SOLIS_PLAYING); is_err(result)) {
         std::cerr << "Failed to set pipeline state to PLAYING\n";
+        std::cerr << result_to_string(result) << "\n";
         return 1;
     }
 
@@ -111,6 +113,11 @@ int main(int argc, char** argv) {
 
     // Graceful shutdown
     std::cout << "\nStopping pipeline...\n";
-    pipeline->set_state(solis::State::SOLIS_NULL);
+    if (auto result = pipeline->set_state(solis::State::SOLIS_NULL); is_err(result)) {
+        std::cerr << "Failed to set pipeline state to NULL\n";
+        std::cerr << result_to_string(result) << "\n";
+        return 1;
+    }
+
     return 0;
 }

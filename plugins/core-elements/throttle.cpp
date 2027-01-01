@@ -19,31 +19,31 @@ class Throttle : public Element {
         add_sink_pad(std::make_shared<SinkPad>("sink", TypeDescriptor("any"), this,
                                                [this](const PacketPtr& pkt) { on_packet(pkt); }));
 
-        set_property("max-fps", "10");
+        (void*)set_property("max-fps", "10");
     }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "max-fps") {
             try {
                 double fps = std::stod(value);
                 if (fps > 0.0) {
                     _min_interval_ns.store(static_cast<uint64_t>(1e9 / fps), std::memory_order_release);
-                    return solis::PropertyError::Success;
+                    return solis::Result::Ok;
                 }
             } catch (...) {
             }
-            return solis::PropertyError::InvalidValue;
+            return solis::Result::InvalidValue;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(State old_s, State new_s) override {
+    solis::Result on_state_change(State old_s, State new_s) override {
         (void)old_s;
         if (new_s == State::SOLIS_READY) {
             _last_emit_ns.store(0, std::memory_order_release);
         }
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

@@ -16,8 +16,8 @@ class I2CSink : public Element {
                                               [this](const PacketPtr& pkt) { handle_packet(pkt); });
         add_sink_pad(_sink_pad);
 
-        set_property("device", "/dev/i2c-1");
-        set_property("location", "");
+        (void*)set_property("device", "/dev/i2c-1");
+        (void*)set_property("location", "");
     }
 
     ~I2CSink() override {
@@ -25,37 +25,37 @@ class I2CSink : public Element {
         _bus.close();
     }
 
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "device") {
             _device = hw::I2CBus::normalize_device(value);
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "location") {
             _location = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(State /*old_s*/, State new_s) override {
+    solis::Result on_state_change(State /*old_s*/, State new_s) override {
         std::lock_guard<std::mutex> lock(_io_mtx);
 
         if (new_s == State::SOLIS_READY || new_s == State::SOLIS_PLAYING) {
             if (!load_table()) {
-                return false;
+                return solis::Result::DataLoadFailed;
             }
             if (!_bus.is_open()) {
                 std::string err_msg;
                 int         err_code = 0;
                 if (!_bus.open(_device, err_msg, err_code)) {
                     post_message(MessageType::ERROR, "i2csink: " + err_msg, _device, err_code);
-                    return false;
+                    return solis::Result::DeviceOpenFailed;
                 }
             }
         } else if (new_s == State::SOLIS_NULL) {
             _bus.close();
         }
 
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

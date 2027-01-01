@@ -21,19 +21,19 @@ class ConsoleSink : public Element {
         add_sink_pad(std::make_shared<solis::SinkPad>("sink", solis::TypeDescriptor("any"), this,
                                                       [this](const solis::PacketPtr& pkt) { handle_packet(pkt); }));
 
-        set_property("format", "auto");
-        set_property("max-bytes", "256");
+        (void*)set_property("format", "auto");
+        (void*)set_property("max-bytes", "256");
     }
 
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "format") {
             _format = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "max-bytes") {
             _max_bytes = std::max<size_t>(1, std::stoull(value));
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
  private:

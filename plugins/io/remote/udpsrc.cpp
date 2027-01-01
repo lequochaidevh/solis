@@ -23,10 +23,10 @@ class UdpSrc : public solis::Element {
     explicit UdpSrc(std::string name) : Element(std::move(name)) {
         add_src_pad(std::make_shared<solis::SrcPad>("src", solis::TypeDescriptor("any"), this));
 
-        set_property("address", "0.0.0.0");
-        set_property("port", "5000");
-        set_property("reuse-addr", "true");
-        set_property("rcvbuf-size", "2097152");
+        (void*)set_property("address", "0.0.0.0");
+        (void*)set_property("port", "5000");
+        (void*)set_property("reuse-addr", "true");
+        (void*)set_property("rcvbuf-size", "2097152");
     }
 
     ~UdpSrc() override {
@@ -35,39 +35,39 @@ class UdpSrc : public solis::Element {
     }
 
  protected:
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "address" || key == "host") {
             _address = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "port") {
             try {
                 int p = std::stoi(value);
                 if (p > 0 && p <= 65535) {
                     _port = static_cast<uint16_t>(p);
-                    return solis::PropertyError::Success;
+                    return solis::Result::Ok;
                 }
             } catch (...) {
             }
         } else if (key == "reuse-addr" || key == "reuse_addr") {
             _reuse_addr = (value == "true" || value == "1");
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "rcvbuf-size" || key == "rcvbuf_size") {
             try {
                 int sz = std::stoi(value);
                 if (sz > 0) {
                     _rcvbuf_size = sz;
-                    return solis::PropertyError::Success;
+                    return solis::Result::Ok;
                 }
             } catch (...) {
             }
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(solis::State old_s, solis::State new_s) override {
+    solis::Result on_state_change(solis::State old_s, solis::State new_s) override {
         if ((new_s == solis::State::SOLIS_READY || new_s == solis::State::SOLIS_PLAYING) && _sock_fd < 0) {
             if (!open_and_bind_socket()) {
-                return false;
+                return solis::Result::DeviceOpenFailed;
             }
         }
         if (new_s == solis::State::SOLIS_PLAYING && !_running) {
@@ -82,7 +82,7 @@ class UdpSrc : public solis::Element {
             stop_receiver();
             close_socket();
         }
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

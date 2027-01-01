@@ -14,8 +14,8 @@ class SPISrc : public Element {
         _src_pad = std::make_shared<SrcPad>("src", TypeDescriptor("any"), this);
         add_src_pad(_src_pad);
 
-        set_property("device", "/dev/spidev0");
-        set_property("location", "");
+        (void*)set_property("device", "/dev/spidev0");
+        (void*)set_property("location", "");
     }
 
     ~SPISrc() override {
@@ -23,21 +23,21 @@ class SPISrc : public Element {
         _bus.close_all();
     }
 
-    solis::PropertyError on_property_changed(const std::string& key, const std::string& value) override {
+    solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "device") {
             _device = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         } else if (key == "location") {
             _location = value;
-            return solis::PropertyError::Success;
+            return solis::Result::Ok;
         }
-        return solis::PropertyError::UnkownKey;
+        return solis::Result::UnknownKey;
     }
 
-    bool on_state_change(State old_s, State new_s) override {
+    solis::Result on_state_change(State old_s, State new_s) override {
         if (new_s == State::SOLIS_READY || new_s == State::SOLIS_PLAYING) {
             if (!load_table()) {
-                return false;
+                return solis::Result::DataLoadFailed;
             }
             if (!_bus.has_slaves()) {
                 for (const auto& slave : _slaves) {
@@ -46,7 +46,7 @@ class SPISrc : public Element {
                     if (!_bus.open_slave(_device, slave->cfg, err_msg, err_code)) {
                         post_message(MessageType::ERROR, "spisrc: " + err_msg, _device, err_code);
                         _bus.close_all();
-                        return false;
+                        return solis::Result::DeviceOpenFailed;
                     }
                 }
             }
@@ -68,7 +68,7 @@ class SPISrc : public Element {
             _bus.close_all();
         }
 
-        return true;
+        return solis::Result::Ok;
     }
 
  private:

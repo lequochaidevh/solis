@@ -53,14 +53,14 @@ solis_pipeline_t* solis_c_pipeline_parse_launch(const char* pipeline_desc, char*
 void solis_c_pipeline_destroy(solis_pipeline_t* pipe) {
     if (!pipe) return;
     if (pipe->ptr) {
-        pipe->ptr->set_state(solis::State::SOLIS_NULL);
+        is_err(pipe->ptr->set_state(solis::State::SOLIS_NULL));
     }
     delete pipe;
 }
 
 bool solis_c_pipeline_set_state(solis_pipeline_t* pipe, solis_c_state_t state) {
     if (!pipe || !pipe->ptr) return false;
-    return pipe->ptr->set_state(static_cast<solis::State>(state));
+    return is_ok(pipe->ptr->set_state(static_cast<solis::State>(state)));
 }
 
 bool solis_c_pipeline_set_property(solis_pipeline_t* pipe, const char* element_name, const char* key,
@@ -68,7 +68,7 @@ bool solis_c_pipeline_set_property(solis_pipeline_t* pipe, const char* element_n
     if (!pipe || !pipe->ptr || !element_name || !key || !value) return false;
     auto elem = pipe->ptr->get_element_by_name(element_name);
     if (!elem) return false;
-    elem->set_property(key, value);
+    if (is_err(elem->set_property(key, value))) return false;
     return true;
 }
 

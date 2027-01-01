@@ -76,7 +76,7 @@ class RouterPluginTest : public ::testing::Test {
 
     void TearDown() override {
         if (_router) {
-            _router->set_state(solis::State::SOLIS_NULL);
+            GTEST_SKIP() << solis::result_to_string(_router->set_state(solis::State::SOLIS_NULL));
         }
     }
 
@@ -84,17 +84,17 @@ class RouterPluginTest : public ::testing::Test {
     std::shared_ptr<solis::Element> _router;
 };
 
-// Regression test: default constructor must not trigger PropertyError::UnkownKey
-TEST_F(RouterPluginTest, DefaultConstructionHasNoPropertyError) {
-    EXPECT_TRUE(_router->set_state(solis::State::SOLIS_READY));
+// Regression test: default constructor must not trigger Result::UnknownKey
+TEST_F(RouterPluginTest, DefaultConstructionHasNoResult) {
+    EXPECT_EQ(_router->set_state(solis::State::SOLIS_READY), solis::Result::Ok);
     EXPECT_EQ(_bus->pop(solis::MessageType::ERROR), nullptr);
 }
 
 // Typo in property key must post an ERROR and block transition to SOLIS_READY
 TEST_F(RouterPluginTest, RejectUnknownPropertyAndBlockStart) {
-    _router->set_property("route", "sensor.imu:src_0");
+    EXPECT_EQ(_router->set_property("route", "sensor.imu:src_0"), solis::Result::UnknownKey);
 
-    EXPECT_FALSE(_router->set_state(solis::State::SOLIS_READY));
+    EXPECT_EQ(_router->set_state(solis::State::SOLIS_READY), solis::Result::InvalidConfig);
 
     auto err_msg = _bus->pop(solis::MessageType::ERROR);
     ASSERT_NE(err_msg, nullptr);
@@ -103,7 +103,7 @@ TEST_F(RouterPluginTest, RejectUnknownPropertyAndBlockStart) {
 
 // Verify topic-based routing dispatches packets to matching requested SrcPads
 TEST_F(RouterPluginTest, RoutesTopicPayloadsToMatchingSrcPads) {
-    _router->set_property("routes", "sensor.imu:src_0; sensor.pose:src_1");
+    EXPECT_EQ(_router->set_property("routes", "sensor.imu:src_0; sensor.pose:src_1"), solis::Result::Ok);
 
     ManualSrcElement   upstream("upstream");
     CaptureSinkElement imu_sink("imu_sink");
@@ -116,14 +116,14 @@ TEST_F(RouterPluginTest, RoutesTopicPayloadsToMatchingSrcPads) {
     ASSERT_NE(src_0, nullptr);
     ASSERT_NE(src_1, nullptr);
 
-    ASSERT_TRUE(upstream.link_to(*_router, "src", router_sink->name()));
-    ASSERT_TRUE(_router->link_to(imu_sink, src_0->name(), "sink"));
-    ASSERT_TRUE(_router->link_to(pose_sink, src_1->name(), "sink"));
+    ASSERT_TRUE(upstream.link_to(*_router, "src", router_sink->name()) == solis::Result::Ok);
+    ASSERT_TRUE(_router->link_to(imu_sink, src_0->name(), "sink") == solis::Result::Ok);
+    ASSERT_TRUE(_router->link_to(pose_sink, src_1->name(), "sink") == solis::Result::Ok);
 
-    ASSERT_TRUE(upstream.set_state(solis::State::SOLIS_PLAYING));
-    ASSERT_TRUE(_router->set_state(solis::State::SOLIS_PLAYING));
-    ASSERT_TRUE(imu_sink.set_state(solis::State::SOLIS_PLAYING));
-    ASSERT_TRUE(pose_sink.set_state(solis::State::SOLIS_PLAYING));
+    ASSERT_TRUE(upstream.set_state(solis::State::SOLIS_PLAYING) == solis::Result::Ok);
+    ASSERT_TRUE(_router->set_state(solis::State::SOLIS_PLAYING) == solis::Result::Ok);
+    ASSERT_TRUE(imu_sink.set_state(solis::State::SOLIS_PLAYING) == solis::Result::Ok);
+    ASSERT_TRUE(pose_sink.set_state(solis::State::SOLIS_PLAYING) == solis::Result::Ok);
 
     upstream.emit(make_topic_packet("sensor.imu", 10));
     upstream.emit(make_topic_packet("sensor.pose", 20));
@@ -141,7 +141,7 @@ TEST_F(RouterPluginTest, RoutesTopicPayloadsToMatchingSrcPads) {
 
 // Unmatched topics must be dropped safely without leaking across branches or crashing
 TEST_F(RouterPluginTest, UnmatchedTopicIsDroppedCleanly) {
-    _router->set_property("routes", "sensor.imu:src_0");
+    EXPECT_EQ(_router->set_property("routes", "sensor.imu:src_0"), solis::Result::Ok);
 
     ManualSrcElement   upstream("upstream");
     CaptureSinkElement imu_sink("imu_sink");
@@ -151,12 +151,12 @@ TEST_F(RouterPluginTest, UnmatchedTopicIsDroppedCleanly) {
     ASSERT_NE(router_sink, nullptr);
     ASSERT_NE(src_0, nullptr);
 
-    ASSERT_TRUE(upstream.link_to(*_router, "src", router_sink->name()));
-    ASSERT_TRUE(_router->link_to(imu_sink, src_0->name(), "sink"));
+    ASSERT_TRUE(upstream.link_to(*_router, "src", router_sink->name()) == solis::Result::Ok);
+    ASSERT_TRUE(_router->link_to(imu_sink, src_0->name(), "sink") == solis::Result::Ok);
 
-    ASSERT_TRUE(upstream.set_state(solis::State::SOLIS_PLAYING));
-    ASSERT_TRUE(_router->set_state(solis::State::SOLIS_PLAYING));
-    ASSERT_TRUE(imu_sink.set_state(solis::State::SOLIS_PLAYING));
+    ASSERT_TRUE(upstream.set_state(solis::State::SOLIS_PLAYING) == solis::Result::Ok);
+    ASSERT_TRUE(_router->set_state(solis::State::SOLIS_PLAYING) == solis::Result::Ok);
+    ASSERT_TRUE(imu_sink.set_state(solis::State::SOLIS_PLAYING) == solis::Result::Ok);
 
     upstream.emit(make_topic_packet("sensor.unregistered", 99));
 

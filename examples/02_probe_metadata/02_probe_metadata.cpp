@@ -67,7 +67,9 @@ int main() {
     }
 
     // Start pipeline
-    pipeline->set_state(solis::State::SOLIS_PLAYING);
+    if (auto result = pipeline->set_state(solis::State::SOLIS_PLAYING); is_err(result)) {
+        std::cerr << result_to_string(result) << "\n";
+    }
     std::this_thread::sleep_for(std::chrono::seconds(5));
 
     // Optional: Remove probe cleanly before stopping
@@ -75,6 +77,8 @@ int main() {
         src->get_src_pad()->remove_probe(src_probe_id);
     }
 
-    pipeline->set_state(solis::State::SOLIS_NULL);
+    if (auto result = pipeline->set_state(solis::State::SOLIS_NULL); is_err(result)) {
+        std::cerr << result_to_string(result) << "\n";
+    }
     return 0;
 }
