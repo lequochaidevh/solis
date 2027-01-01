@@ -1,5 +1,7 @@
 #include "solis.hpp"
 
+#include "../print_color.hpp"
+
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -230,9 +232,6 @@ int main() {
     auto pipeline = std::make_shared<solis::Pipeline>("robotics_pipeline");
 
     auto sensor_src = std::make_shared<SensorRigSrc>("rig0");
-    if (auto result = sensor_src->set_property("interval-ms", "1000"); is_err(result)) {
-        std::cerr << result_to_string(result) << "\n";
-    }
 
     auto router = pm.create_element("router", "topic_router");
     auto tee    = pm.create_element("tee", "imu_tee");
@@ -243,11 +242,6 @@ int main() {
     if (!router || !tee || !q_raw || !q_cal || !q_pose) {
         std::cerr << "Error: Core plugins not found. Run from build directory or set SOLIS_PLUGIN_PATH.\n";
         return 1;
-    }
-
-    // Route "sensor.imu" -> src_0, "sensor.pose" -> src_1
-    if (auto result = router->set_property("routes", "sensor.imu:src_0; sensor.pose:src_1"); is_err(result)) {
-        std::cerr << result_to_string(result) << "\n";
     }
 
     auto calibrator = std::make_shared<ImuCalibrator>("calibrator0");
@@ -290,17 +284,28 @@ int main() {
         solis::MessageType::ANY);
 
     std::cout << "Starting Binary Struct Pipeline (Press Ctrl+C to stop)...\n\n";
-    if (auto result = pipeline->set_state(solis::State::SOLIS_PLAYING); is_err(result)) {
-        std::cerr << result_to_string(result) << "\n";
-    }
 
-    while (!g_quit) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
-    bus->remove_watch(watch_id);
-    std::cout << "\nStopping pipeline...\n";
-    if (auto result = pipeline->set_state(solis::State::SOLIS_NULL); is_err(result)) {
-        std::cerr << result_to_string(result) << "\n";
-    }
-    return 0;
+    const auto res = solis::chain(
+        [&] {
+            EXAMPLE_LOG("Set sensor src property ...");
+            return sensor_src->set_property("interval-ms", "1000");
+        },
+        [&] {
+            EXAMPLE_LOG("Set router property ...  Route \"sensor.imu\" -> src_0, \"sensor.pose\" -> src_1");
+            return router->set_property("routes", "sensor.imu:src_0; sensor.pose:src_1");
+        },
+        [&] {
+            EXAMPLE_LOG("Starting pipeline...");
+            return pipeline->set_state(solis::State::SOLIS_PLAYING);
+        },
+        [&] {
+            while (!g_quit) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            bus->remove_watch(watch_id);
+            EXAMPLE_LOG("Stop pipeline...");
+            return pipeline->set_state(solis::State::SOLIS_NULL);
+        });
+
+    return solis::report(res, "pipeline lifecycle") ? 0 : 1;
 }

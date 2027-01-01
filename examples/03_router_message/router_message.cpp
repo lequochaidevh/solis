@@ -51,24 +51,27 @@ int main(int argc, char* argv[]) {
         },
         solis::MessageType::ANY);
 
-    EXAMPLE_LOG("Starting pipeline...");
-    if (auto result = pipeline->set_state(solis::State::SOLIS_PLAYING); is_err(result)) {
-        std::cerr << result_to_string(result) << "\n";
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+    const auto res = solis::chain(
+        [&] {
+            EXAMPLE_LOG("Starting pipeline...");
+            return pipeline->set_state(solis::State::SOLIS_PLAYING);
+        },
+        [&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+            // Optional: Remove probe cleanly before stopping
+            if (auto slow_src = pipeline->get_element_by_name("src_slow")) {
+                EXAMPLE_LOG("Updating src_slow message at runtime...");
+                return slow_src->set_property("message", "SlowSensor_Updated");
+            }
 
-    // Dynamically update property on one of the upstream sources at runtime
-    if (auto slow_src = pipeline->get_element_by_name("src_slow")) {
-        EXAMPLE_LOG("Updating src_slow message at runtime...");
-        if (auto result = slow_src->set_property("message", "SlowSensor_Updated"); is_err(result)) {
-            std::cerr << result_to_string(result) << "\n";
-        }
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+            EXAMPLE_LOG("Error: Stop pipeline...");
+            return pipeline->set_state(solis::State::SOLIS_NULL);
+        },
+        [&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+            EXAMPLE_LOG("Stop pipeline...");
+            return pipeline->set_state(solis::State::SOLIS_NULL);
+        });
 
-    EXAMPLE_LOG("Stopping pipeline...");
-    if (auto result = pipeline->set_state(solis::State::SOLIS_NULL); is_err(result)) {
-        std::cerr << result_to_string(result) << "\n";
-    }
-    return 0;
+    return solis::report(res, "pipeline lifecycle") ? 0 : 1;
 }

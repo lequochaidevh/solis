@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
+#include <type_traits>
+#include <utility>
 
 namespace solis {
 
@@ -129,6 +132,31 @@ constexpr std::string_view result_to_string(Result res) noexcept {
         default:
             return "Unknown result code";
     }
+}
+
+// Pure C++17 monadic sequence runner: executes steps in order and short-circuits on the first error
+template <typename... Steps>
+[[nodiscard]] constexpr Result chain(Steps&&... steps) {
+    Result res = Result::Ok;
+    // Fold expression over comma operator: stops evaluating remaining steps as soon as is_err(res) is true
+    ((is_ok(res) && is_err(res = std::forward<Steps>(steps)())), ...);
+    return res;
+}
+
+// Returns true if res is Result::Ok; otherwise logs the error to stderr and returns false
+inline bool report(Result res, std::string_view context = "") noexcept {
+    if (is_ok(res)) {
+        return true;
+    }
+
+    const auto msg = result_to_string(res);
+    if (context.empty()) {
+        std::fprintf(stderr, "[SOLIS] (%d) %.*s\n", static_cast<int>(res), static_cast<int>(msg.size()), msg.data());
+    } else {
+        std::fprintf(stderr, "[SOLIS] %.*s: (%d) %.*s\n", static_cast<int>(context.size()), context.data(),
+                     static_cast<int>(res), static_cast<int>(msg.size()), msg.data());
+    }
+    return false;
 }
 
 }  // namespace solis

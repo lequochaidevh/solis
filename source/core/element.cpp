@@ -54,6 +54,15 @@ Result Element::set_property(const std::string& key, const std::string& value) {
     return Result::Ok;
 }
 
+Result Element::set_properties(std::initializer_list<std::pair<std::string_view, std::string_view>> props) {
+    for (const auto& [key, value] : props) {
+        if (const auto res = set_property(std::string(key), std::string(value)); is_err(res)) {
+            return res;
+        }
+    }
+    return Result::Ok;
+}
+
 Result Element::acknowledge_property_error() {
     // Disallow clearing initialization errors in SOLIS_NULL to prevent bypassing
     // startup validation and running a misconfigured pipeline with silent defaults.

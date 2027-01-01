@@ -66,19 +66,20 @@ int main() {
         });
     }
 
-    // Start pipeline
-    if (auto result = pipeline->set_state(solis::State::SOLIS_PLAYING); is_err(result)) {
-        std::cerr << result_to_string(result) << "\n";
-    }
-    std::this_thread::sleep_for(std::chrono::seconds(5));
+    const auto res = solis::chain(
+        [&] {
+            // Start pipeline
+            return pipeline->set_state(solis::State::SOLIS_PLAYING);
+        },
+        [&] {
+            std::this_thread::sleep_for(std::chrono::seconds(5));
 
-    // Optional: Remove probe cleanly before stopping
-    if (src && src->get_src_pad() && src_probe_id != 0) {
-        src->get_src_pad()->remove_probe(src_probe_id);
-    }
+            // Optional: Remove probe cleanly before stopping
+            if (src && src->get_src_pad() && src_probe_id != 0) {
+                src->get_src_pad()->remove_probe(src_probe_id);
+            }
+            return pipeline->set_state(solis::State::SOLIS_NULL);
+        });
 
-    if (auto result = pipeline->set_state(solis::State::SOLIS_NULL); is_err(result)) {
-        std::cerr << result_to_string(result) << "\n";
-    }
-    return 0;
+    return solis::report(res, "pipeline lifecycle") ? 0 : 1;
 }

@@ -21,8 +21,9 @@ class ConsoleSink : public Element {
         add_sink_pad(std::make_shared<solis::SinkPad>("sink", solis::TypeDescriptor("any"), this,
                                                       [this](const solis::PacketPtr& pkt) { handle_packet(pkt); }));
 
-        (void*)set_property("format", "auto");
-        (void*)set_property("max-bytes", "256");
+        // Todo: Port it to other
+        const auto res = solis::chain([&] { return set_properties({{"format", "auto"}, {"max-bytes", "256"}}); });
+        solis::report(res, "Default ConsoleSink");
     }
 
     solis::Result on_property_changed(const std::string& key, const std::string& value) override {

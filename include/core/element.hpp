@@ -3,6 +3,8 @@
 #include "bus.hpp"
 #include "log.hpp"
 #include "result.hpp"
+
+#include <initializer_list>
 #include <unordered_map>
 #include <string>
 #include <memory>
@@ -24,6 +26,7 @@ class Element {
 
     [[nodiscard]] Result set_state(State new_state);
     [[nodiscard]] Result set_property(const std::string& key, const std::string& value);
+    [[nodiscard]] Result set_properties(std::initializer_list<std::pair<std::string_view, std::string_view>> props);
     [[nodiscard]] Result link_to(Element& next, const std::string& src_name = "src",
                                  const std::string& sink_name = "sink");
 
