@@ -54,20 +54,20 @@ std::shared_ptr<SinkPad> Element::get_sink_pad(const std::string& name) {
 void Element::set_property(const std::string& key, const std::string& value) {
     PropertyError err = on_property_changed(key, value);
     if (err != PropertyError::Success) {
-        static constexpr size_t kMaxErrorMsgBytes = 254;
-        static constexpr size_t kMaxValuePreview  = 32;
+        static constexpr size_t kMaxErrorMsgBytes = 320;
+        static constexpr size_t kMaxValuePreview  = 12;
         _prop_error                               = err;
         std::string safe_val = (value.size() > kMaxValuePreview) ? value.substr(0, kMaxValuePreview) + "..." : value;
-        std::string detail   = std::string(property_error_to_string(err)) + ": key='" + key + "', value='" + safe_val +
-                             "' on '" + type_name() + "'";
+        std::string safe_key = (key.size() > kMaxValuePreview) ? key.substr(0, kMaxValuePreview) + "..." : key;
         // Accumulate into bounded _prop_error_msg; suppress further appends once limit is reached
-        if (_prop_error_msg.size() + detail.size() + 2 <= kMaxErrorMsgBytes) {
+        if (_prop_error_msg.size() - kMaxValuePreview - kMaxValuePreview <= kMaxErrorMsgBytes) {
             if (!_prop_error_msg.empty()) {
                 _prop_error_msg += "; ";
             }
-            _prop_error_msg += detail;
+            _prop_error_msg += std::string(property_error_to_string(err)) + ": key='" + safe_key + "', value='" +
+                               safe_val + "' on '" + name() + "'";
         }
-        post_message(MessageType::ERROR, detail, "key=" + key, static_cast<int>(err));
+        post_message(MessageType::ERROR, _prop_error_msg, "key=" + key, static_cast<int>(err));
         return;
     }
     _properties[key] = value;
@@ -78,7 +78,7 @@ bool Element::acknowledge_property_error() {
     // startup validation and running a misconfigured pipeline with silent defaults.
     // Allowed once the element has already passed initial validation (> SOLIS_NULL).
     if (!_has_started) return false;
-    post_message(MessageType::INFO, _prop_error_msg, "", static_cast<int>(_prop_error));
+    post_message(MessageType::WARNING, _prop_error_msg, "", static_cast<int>(_prop_error));
     _prop_error     = PropertyError::Success;
     _prop_error_msg = "";
     return true;

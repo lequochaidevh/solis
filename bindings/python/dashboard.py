@@ -50,7 +50,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
   </div>
 
   <div class="card">
-    <div id="mermaid-box">Đang tải sơ đồ Pipeline...</div>
+    <div id="mermaid-box">Pipeline loading...</div>
   </div>
 
   <div class="card">

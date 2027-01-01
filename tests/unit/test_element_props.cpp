@@ -122,6 +122,8 @@ TEST(ElementPropertyTest, RuntimeErrorAfterReadyCanBeClearedAndResumed) {
     elem.set_property("interval-ms", "-10");
     EXPECT_EQ(elem.interval_ms(), 100);  // Previous valid value preserved
 
+    // Downward transition to PAUSED still succeeds
+    EXPECT_TRUE(elem.set_state(solis::State::SOLIS_NULL));
     auto watch_id = bus->add_watch(
         [](const solis::MessagePtr& msg) -> bool {
             if (!msg) return true;
@@ -129,9 +131,6 @@ TEST(ElementPropertyTest, RuntimeErrorAfterReadyCanBeClearedAndResumed) {
             return true;  // Keep watch active
         },
         solis::MessageType::ANY);
-
-    // Downward transition to PAUSED still succeeds
-    EXPECT_TRUE(elem.set_state(solis::State::SOLIS_NULL));
 
     // Upward transition to PLAYING is blocked until error is acknowledged
     EXPECT_FALSE(elem.set_state(solis::State::SOLIS_PLAYING));
