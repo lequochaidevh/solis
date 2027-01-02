@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SOLIS Real-Time Control Plane</title>
+<script src="/mermaid.min.js?v=2"></script>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
+  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 12px; }
+  .controls button { background: #2563eb; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; margin-left: 6px; font-weight: 600; }
+  .controls button:hover { background: #1d4ed8; }
+  .grid { display: grid; grid-template-columns: 2.3fr 1fr; gap: 16px; margin-top: 16px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; }
+  .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .panel-title { font-size: 13px; text-transform: uppercase; color: #94a3b8; letter-spacing: 0.05em; }
+  .zoom-controls button { background: #334155; color: #e2e8f0; border: 1px solid #475569; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; margin-left: 4px; }
+  .zoom-controls button:hover { background: #475569; }
+
+  #mermaid-viewport {
+    position: relative;
+    width: 100%;
+    height: 560px;
+    background: #020617;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    overflow: hidden;
+    cursor: grab;
+  }
+  #mermaid-viewport:active { cursor: grabbing; }
+  #mermaid-viewport.fullscreen {
+    position: fixed;
+    inset: 12px;
+    width: auto;
+    height: auto;
+    z-index: 9999;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8);
+  }
+  #mermaid-canvas {
+    transform-origin: 0 0;
+    display: inline-block;
+    padding: 24px;
+  }
+  #mermaid-canvas svg { max-width: none !important; height: auto !important; }
+  #mermaid-canvas text, #mermaid-canvas tspan { cursor: text; }
+
+  label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px; }
+  select, input {
+    background: #0f172a;
+    border: 1px solid #475569;
+    color: #f8fafc;
+    padding: 8px 10px;
+    border-radius: 4px;
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+  #prop-meta-box {
+    background: #0f172a;
+    border-left: 3px solid #38bdf8;
+    padding: 8px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    color: #cbd5e1;
+    margin-bottom: 10px;
+    min-height: 36px;
+  }
+  #bus-log { height: 260px; overflow-y: auto; font-family: monospace; font-size: 12px; background: #020617; padding: 10px; border-radius: 6px; }
+  .log-err { color: #f87171; }
+  .log-ok { color: #34d399; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div><strong>SOLIS</strong> Native C++ Dashboard <span id="ws-status" style="color:#f59e0b;margin-left:10px;">Connecting...</span></div>
+    <div class="controls">
+      <button onclick="sendState('READY')">READY</button>
+      <button onclick="sendState('PAUSED')">PAUSED</button>
+      <button onclick="sendState('PLAYING')">PLAYING</button>
+      <button onclick="sendState('NULL')" style="background:#dc2626;">STOP (NULL)</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="panel-header">
+        <div class="panel-title">Live Pipeline Topology (Scroll Zoom • Drag Background • Select Text)</div>
+        <div class="zoom-controls">
+          <button onclick="zoomBy(1.25)">+</button>
+          <button onclick="zoomBy(0.8)">-</button>
+          <button onclick="resetView()">Reset</button>
+          <button onclick="toggleFullscreen()">Fullscreen</button>
+        </div>
+      </div>
+      <div id="mermaid-viewport">
+        <div id="mermaid-canvas">Waiting for topology...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="panel-title" style="margin-bottom:12px;">Element Property Inspector</div>
+
+      <label for="elem-select">1. Select Element</label>
+      <select id="elem-select" onchange="onElementSelected()">
+        <option value="">-- Waiting for pipeline elements --</option>
+      </select>
+
+      <label for="prop-select">2. Select Property</label>
+      <select id="prop-select" onchange="onPropertySelected()">
+        <option value="">-- Select an element first --</option>
+      </select>
+
+      <div id="prop-meta-box">Select an element and property to inspect type, default value, and description.</div>
+
+      <label for="prop-val-container">3. New Value</label>
+      <div id="prop-val-container">
+        <input id="prop-val" placeholder="Enter new value">
+      </div>
+
+      <button onclick="sendProp()" style="width:100%;padding:9px;background:#10b981;border:none;border-radius:6px;color:#020617;font-weight:700;cursor:pointer;">Apply Property</button>
+
+      <div class="panel-title" style="margin-top:18px;margin-bottom:8px;">Bus &amp; Result Stream</div>
+      <div id="bus-log"></div>
+    </div>
+  </div>
+
+<script>
+  const logBox = document.getElementById('bus-log');
+  const viewport = document.getElementById('mermaid-viewport');
+  const canvas = document.getElementById('mermaid-canvas');
+  const statusEl = document.getElementById('ws-status');
+  const elemSelect = document.getElementById('elem-select');
+  const propSelect = document.getElementById('prop-select');
+  const metaBox = document.getElementById('prop-meta-box');
+  const valContainer = document.getElementById('prop-val-container');
+
+  // Registry populated from C++ PluginManager metadata
+  let elementsSchema = [];
+
+  // --- Interactive Pan & Zoom (Preserves Text Selection) ---
+  let scale = 1.0, panX = 0, panY = 0;
+  let isDragging = false, dragStartX = 0, dragStartY = 0;
+
+  function updateTransform() {
+    canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+  }
+
+  function zoomBy(factor, cx = viewport.clientWidth / 2, cy = viewport.clientHeight / 2) {
+    const nextScale = Math.min(Math.max(0.2, scale * factor), 5.0);
+    panX = cx - (cx - panX) * (nextScale / scale);
+    panY = cy - (cy - panY) * (nextScale / scale);
+    scale = nextScale;
+    updateTransform();
+  }
+
+  function resetView() { scale = 1.0; panX = 0; panY = 0; updateTransform(); }
+  function toggleFullscreen() { viewport.classList.toggle('fullscreen'); }
+
+  viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = viewport.getBoundingClientRect();
+    zoomBy(e.deltaY < 0 ? 1.15 : 0.87, e.clientX - rect.left, e.clientY - rect.top);
+  }, { passive: false });
+
+  viewport.addEventListener('mousedown', (e) => {
+    const tag = e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'text' || tag === 'tspan' || tag === 'span' || tag === 'p') return;
+    isDragging = true;
+    document.body.style.userSelect = 'none';
+    dragStartX = e.clientX - panX;
+    dragStartY = e.clientY - panY;
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    panX = e.clientX - dragStartX;
+    panY = e.clientY - dragStartY;
+    updateTransform();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    document.body.style.userSelect = '';
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && viewport.classList.contains('fullscreen')) {
+      viewport.classList.remove('fullscreen');
+    }
+  });
+
+  // --- Dynamic Element -> Property Dropdown Logic ---
+  function populateElementDropdown(elements) {
+    elementsSchema = elements || [];
+    const prevSelected = elemSelect.value;
+    elemSelect.innerHTML = '';
+
+    if (elementsSchema.length === 0) {
+      elemSelect.innerHTML = '<option value="">-- No elements in pipeline --</option>';
+      return;
+    }
+
+    elementsSchema.forEach((el, idx) => {
+      const opt = document.createElement('option');
+      opt.value = el.name;
+      opt.textContent = `${el.name}  [${el.type}]`;
+      elemSelect.appendChild(opt);
+    });
+
+    if (prevSelected && elementsSchema.some(e => e.name === prevSelected)) {
+      elemSelect.value = prevSelected;
+    }
+    onElementSelected();
+  }
+
+  function onElementSelected() {
+    const selectedName = elemSelect.value;
+    const elemObj = elementsSchema.find(e => e.name === selectedName);
+    propSelect.innerHTML = '';
+
+    if (!elemObj || !elemObj.properties || elemObj.properties.length === 0) {
+      propSelect.innerHTML = '<option value="">-- No configurable properties --</option>';
+      metaBox.textContent = 'This element has no documented runtime properties.';
+      valContainer.innerHTML = '<input id="prop-val" placeholder="N/A" disabled>';
+      return;
+    }
+
+    elemObj.properties.forEach((p) => {
+      const opt = document.createElement('option');
+      opt.value = p.name;
+      opt.textContent = `${p.name} (${p.type})`;
+      propSelect.appendChild(opt);
+    });
+
+    onPropertySelected();
+  }
+
+  function onPropertySelected() {
+    const elemObj = elementsSchema.find(e => e.name === elemSelect.value);
+    if (!elemObj) return;
+    const propObj = elemObj.properties.find(p => p.name === propSelect.value);
+    if (!propObj) return;
+
+    metaBox.innerHTML = `<strong>Type:</strong> ${propObj.type} &nbsp;|&nbsp; <strong>Default:</strong> <code>${propObj.default}</code><br>${propObj.desc || ''}`;
+
+    // Render smart input control based on property type
+    if (propObj.type === 'bool') {
+      valContainer.innerHTML = `
+        <select id="prop-val">
+          <option value="true" ${propObj.default === 'true' ? 'selected' : ''}>true</option>
+          <option value="false" ${propObj.default === 'false' ? 'selected' : ''}>false</option>
+        </select>`;
+    } else if (propObj.type.startsWith('enum:') || propObj.type.includes('|')) {
+      const rawChoices = propObj.type.startsWith('enum:') ? propObj.type.slice(5) : propObj.type;
+      const choices = rawChoices.split('|').filter(Boolean);
+      const optsHtml = choices.map(c => `<option value="${c}" ${c === propObj.default ? 'selected' : ''}>${c}</option>`).join('');
+      valContainer.innerHTML = `<select id="prop-val">${optsHtml}</select>`;
+    } else {
+      const inputType = (propObj.type.includes('int') || propObj.type === 'double' || propObj.type === 'float') ? 'number' : 'text';
+      valContainer.innerHTML = `<input id="prop-val" type="${inputType}" placeholder="Default: ${propObj.default}">`;
+    }
+  }
+
+  // --- WebSocket Control Plane ---
+  function appendLog(text, cls = '') {
+    const div = document.createElement('div');
+    div.className = cls;
+    div.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+    logBox.appendChild(div);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+
+  ws.onopen = () => {
+    statusEl.textContent = 'Connected (uWebSockets)';
+    statusEl.style.color = '#34d399';
+    appendLog('Connected to SOLIS uWebSockets server', 'log-ok');
+    ws.send(JSON.stringify({ cmd: 'get_topology' }));
+  };
+
+  ws.onerror = () => {
+    statusEl.textContent = 'Connection Error';
+    statusEl.style.color = '#f87171';
+    appendLog(`Failed to connect ws://${location.host}/ws`, 'log-err');
+  };
+
+  ws.onclose = (ev) => {
+    statusEl.textContent = `Disconnected (${ev.code})`;
+    statusEl.style.color = '#f59e0b';
+  };
+
+  ws.onmessage = async (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.topic === 'topology') {
+      if (typeof mermaid !== 'undefined') {
+        try {
+          mermaid.initialize({ startOnLoad: false, theme: 'dark' });
+          const { svg } = await mermaid.render('graph_' + Date.now(), msg.mermaid);
+          canvas.innerHTML = svg;
+  
+          // Bind click events to every Mermaid node so clicking a node selects it in the Inspector
+          canvas.querySelectorAll('.node').forEach((nodeEl) => {
+            nodeEl.style.cursor = 'pointer';
+            nodeEl.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const nodeText = nodeEl.textContent || '';
+              const matched = elementsSchema.find((el) => nodeText.includes(el.name));
+              if (matched) {
+                elemSelect.value = matched.name;
+                onElementSelected();
+                appendLog(`Selected node: ${matched.name} [${matched.type}]`, 'log-ok');
+              }
+            });
+          });
+          return;
+        } catch (err) {
+          appendLog(`Mermaid render error: ${err.message}`, 'log-err');
+        }
+      }
+      canvas.innerHTML = `<pre style="margin:0;color:#93c5fd;">${msg.mermaid}</pre>`;
+    } else if (msg.topic === 'elements_schema') {
+      populateElementDropdown(msg.elements);
+    } else if (msg.topic === 'bus') {
+      appendLog(`[BUS:${msg.source}] (${msg.code}) ${msg.text} ${msg.debug}`, 'log-err');
+    } else if (msg.topic === 'rpc_reply') {
+      appendLog(`[RPC:${msg.cmd}] (${msg.code}) ${msg.message}`, msg.code === 0 ? 'log-ok' : 'log-err');
+    }
+  };
+
+  function sendState(state) {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ cmd: 'set_state', state }));
+    }
+  }
+
+  function sendProp() {
+    const valEl = document.getElementById('prop-val');
+    if (ws.readyState === WebSocket.OPEN && elemSelect.value && propSelect.value && valEl) {
+      ws.send(JSON.stringify({
+        cmd: 'set_property',
+        element: elemSelect.value,
+        key: propSelect.value,
+        value: valEl.value
+      }));
+    }
+  }
+</script>
+</body>
+</html>

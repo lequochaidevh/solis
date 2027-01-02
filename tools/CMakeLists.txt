@@ -7,6 +7,12 @@ add_link_options(-pthread -Wl,--no-as-needed -Wl,--export-dynamic)
 
 foreach(tool_name ${TOOL_DIRS})
     if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${tool_name}")
+        # If the tool has a <tool_name>.cmake, include it directly (avoids sub-build dir collision)
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${tool_name}/${tool_name}.cmake")
+            include("${CMAKE_CURRENT_SOURCE_DIR}/${tool_name}/${tool_name}.cmake")
+            continue()
+        endif()
+
         file(GLOB TOOL_SOURCES CONFIGURE_DEPENDS
             "${CMAKE_CURRENT_SOURCE_DIR}/${tool_name}/*.cpp"
         )

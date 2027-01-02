@@ -16,8 +16,10 @@ class TimerSrc : public solis::Element {
  protected:
     solis::Result on_property_changed(const std::string& key, const std::string& value) override {
         if (key == "interval-ms") {
-            auto ms = std::stoi(value);
-            if (ms < 0) return solis::Result::InvalidValue;
+            uint64_t ms = 0;
+            if (const auto res = solis::parse_int(value, ms); is_err(res)) {
+                return res;  // Returns Result::InvalidValue (1002) cleanly without crashing!
+            }
             _interval_ms = ms;
             return solis::Result::Ok;
         } else if (key == "message") {

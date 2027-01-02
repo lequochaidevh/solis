@@ -3,6 +3,7 @@
 #include "bus.hpp"
 #include "log.hpp"
 #include "result.hpp"
+#include "prop_parse.hpp"
 
 #include <initializer_list>
 #include <unordered_map>
